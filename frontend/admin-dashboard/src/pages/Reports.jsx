@@ -490,6 +490,8 @@ const Reports = () => {
   // -------------------------------------------------------------------------
   const level = report?.level || "basic_7_9";
   const gradeScale = level === "nursery_kg" ? GRADE_SCALE_NURSERY : GRADE_SCALE_BASIC;
+  // SBA and Exam columns are out of 100 for Nursery/KG, 50 for other classes.
+  const scoreMaxLabel = level === "nursery_kg" ? 100 : 50;
 
   const subjectNames = useMemo(
     () => report?.subjects?.map((s) => s.subject) || [],
@@ -817,8 +819,8 @@ const Reports = () => {
                         <th className="px-3 py-3 text-center text-xs font-semibold">Exam /100</th>
                       ) : (
                         <>
-                          <th className="px-3 py-3 text-center text-xs font-semibold">SBA /50</th>
-                          <th className="px-3 py-3 text-center text-xs font-semibold">Exam /50</th>
+                          <th className="px-3 py-3 text-center text-xs font-semibold">SBA /{scoreMaxLabel}</th>
+                          <th className="px-3 py-3 text-center text-xs font-semibold">Exam /{scoreMaxLabel}</th>
                         </>
                       )}
                       <th className="px-3 py-3 text-center text-xs font-semibold text-[#0f2747] bg-amber-50">

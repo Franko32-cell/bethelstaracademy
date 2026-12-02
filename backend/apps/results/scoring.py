@@ -28,25 +28,31 @@ def result_level(result_or_school_class) -> str:
     return "basic_7_9"
 
 
-def is_exam_only(level: str | None) -> bool:
-    """Nursery/KG report cards are exam-only. Other classes include SBA."""
+def is_kg_level(level: str | None) -> bool:
+    """Nursery / KG classes: SBA and Exam are each marked out of 100."""
     if not level:
         return False
-    normalized = str(level).strip().lower()
-    return normalized in {"nursery_kg", "nursery", "kg"}
+    return str(level).strip().lower() in {"nursery_kg", "nursery", "kg"}
+
+
+def is_exam_only(level: str | None) -> bool:
+    """
+    No class is exam-only any more: Nursery/KG now also record SBA components
+    (SBA /100 + Exam /100 = Total /100). The function is kept so existing
+    callers keep working.
+    """
+    return False
+
+
+def score_max(level: str | None) -> int:
+    """Maximum of the displayed SBA and Exam columns: 100 for KG, 50 otherwise."""
+    return 100 if is_kg_level(level) else 50
 
 
 def validate_components(level: str | None, values: dict | None) -> dict:
     """Validate numeric score components for the active class level."""
     values = values or {}
     errors: dict[str, str] = {}
-    exam_only = is_exam_only(level)
-
-    if exam_only:
-        exam = float(values.get("exam") or 0)
-        if exam < 0 or exam > 100:
-            errors["exam"] = "Exam mark must be between 0 and 100."
-        return errors
 
     caps = {
         "test1": 20,
@@ -78,18 +84,33 @@ def validate_components(level: str | None, values: dict | None) -> dict:
 
 def result_scores(result) -> dict:
     """Return total and component scores for the active SBA-based schema."""
-    exam_only = is_exam_only(result_level(result))
+    level = result_level(result)
+    kg = is_kg_level(level)
     test1 = float(getattr(result, "test1", 0) or 0)
     group_work = float(getattr(result, "group_work", 0) or 0)
     test2 = float(getattr(result, "test2", 0) or 0)
     exam = float(getattr(result, "exam", 0) or 0)
 
     sba_raw = round_half_up(test1 + group_work + test2, 1)
-    sba = round_half_up((sba_raw / 60) * 50, 1) if sba_raw else 0.0
-    exam_score = round_half_up((exam / 100) * 50, 1) if exam else 0.0
-    total = round_half_up(exam, 1) if exam_only else round_half_up(sba + exam_score, 1)
+
+    if kg:
+        # SBA /100 and Exam /100, total = their average (so also /100).
+        sba = round_half_up((sba_raw / 60) * 100, 1) if sba_raw else 0.0
+        exam_score = round_half_up(exam, 1) if exam else 0.0
+        if sba_raw:
+            total = round_half_up((sba + exam_score) / 2, 1)
+        else:
+            # Older KG records only have an exam mark (they were exam-only).
+            # With no SBA entered, keep their original total (the exam mark)
+            # so past reports do not suddenly halve.
+            total = exam_score
+    else:
+        sba = round_half_up((sba_raw / 60) * 50, 1) if sba_raw else 0.0
+        exam_score = round_half_up((exam / 100) * 50, 1) if exam else 0.0
+        total = round_half_up(sba + exam_score, 1)
+
     return {
-        "exam_only": exam_only,
+        "exam_only": False,
         "sba_raw": sba_raw,
         "sba": sba,
         "exam_score": exam_score,

@@ -839,6 +839,8 @@ def build_pdf(
 
     show_subject_position = show_position or any(sub.get("position") is not None for sub in subjects)
     exam_only = is_exam_only(level)
+    # SBA and Exam columns are out of 100 for Nursery/KG, out of 50 for other classes.
+    sba_max = 100 if level == "nursery_kg" else 50
 
     def head(text):
         return _fpara(text, "Helvetica-Bold", 7.5, WHITE, TA_CENTER, leading=9)
@@ -854,7 +856,7 @@ def build_pdf(
         )
         total_col, grade_col = 2, (4 if show_subject_position else 3)
     else:
-        subj_header = [head("Subject"), head("SBA<br/>/50"), head("Exam<br/>/50"), head("Total<br/>/100"), head("Grade"), head("Remark")]
+        subj_header = [head("Subject"), head(f"SBA<br/>/{sba_max}"), head(f"Exam<br/>/{sba_max}"), head("Total<br/>/100"), head("Grade"), head("Remark")]
         if show_subject_position:
             subj_header.insert(4, head("Pos."))
         col_widths = (
