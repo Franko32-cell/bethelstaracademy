@@ -60,7 +60,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import (
-    HRFlowable, Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+    HRFlowable, Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
 
 from rest_framework.permissions import IsAuthenticated
@@ -109,6 +109,14 @@ LRED = colors.HexColor("#fee2e2")
 BLACK = colors.HexColor("#111827")
 DIVIDER = colors.HexColor("#e2e8f0")
 ACCENT = colors.HexColor("#0369a1")
+
+# Report-card palette: deep navy + star gold
+NAVY = colors.HexColor("#0f2747")
+STAR = colors.HexColor("#e0a526")
+STAR_LT = colors.HexColor("#fdf3d6")
+PAPER = colors.HexColor("#f5f7fb")
+INK = colors.HexColor("#1f2937")
+MUTED = colors.HexColor("#64748b")
 
 LOGO_PATH = os.path.join(settings.BASE_DIR, "static", "images", "logo.jpeg")
 
@@ -214,14 +222,19 @@ def make_para(styles):
 
 
 def section_label_row(para, text: str, col_width: float) -> Table:
-    """Create a flat section heading with a subtle bottom rule."""
-    tbl = Table([[para(text, 8, bold=True, color=BLUE)]], colWidths=[col_width])
+    """Section heading: a short gold bar followed by a serif title."""
+    title = Paragraph(escape(text), ParagraphStyle(
+        "sec", fontName="Times-Bold", fontSize=10.5, leading=13, textColor=NAVY,
+    ))
+    tbl = Table([["", title]], colWidths=[1.4 * mm, col_width - 1.4 * mm])
     tbl.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), WHITE),
-        ("LINEBELOW", (0, 0), (-1, -1), 0.8, MBLUE),
+        ("BACKGROUND", (0, 0), (0, 0), STAR),
+        ("LINEBELOW", (1, 0), (1, 0), 0.5, MBLUE),
         ("TOPPADDING", (0, 0), (-1, -1), 2),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("LEFTPADDING", (0, 0), (0, 0), 0),
+        ("RIGHTPADDING", (0, 0), (0, 0), 0),
+        ("LEFTPADDING", (1, 0), (1, 0), 6),
     ]))
     return tbl
 
@@ -556,6 +569,7 @@ def generate_student_report_pdf(student_id, term, year):
         raw_score_best_six=best_six["raw_score"],
         aggregate=best_six["aggregate"],
         show_aggregate=show_position,
+        best_six_subjects=best_six["best_six_subjects"],
     )
 
     name_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", student.full_name.strip()).strip("_")
@@ -604,338 +618,440 @@ class StudentReportPDFView(APIView):
 # PDF Building Function
 # ---------------------------------------------------------------------------
 
+def _fpara(text, font="Helvetica", size=9, color=INK, align=TA_LEFT, leading=None):
+    """Paragraph with an explicit font (used for the serif/display type)."""
+    return Paragraph(str(text), ParagraphStyle(
+        "f", fontName=font, fontSize=size, textColor=color,
+        alignment=align, leading=leading or size + 3,
+    ))
+
+
+def _grade_tint(grade):
+    """(background, text colour) for a grade chip: green -> amber -> red."""
+    g = str(grade).strip().upper()
+    n = None
+    if g.isdigit():
+        n = int(g)
+    else:
+        n = {"A": 1, "B": 2, "C": 3, "D": 4, "E": 5, "E2": 6, "E3": 7, "E4": 8, "E5": 9}.get(g)
+    if n is None:
+        return PAPER, INK
+    if n <= 2:
+        return colors.HexColor("#dcfce7"), colors.HexColor("#166534")
+    if n <= 4:
+        return colors.HexColor("#dbeafe"), colors.HexColor("#1e40af")
+    if n <= 6:
+        return colors.HexColor("#fef3c7"), colors.HexColor("#92400e")
+    return colors.HexColor("#fee2e2"), colors.HexColor("#991b1b")
+
+
+def load_round_logo_flowable(size):
+    """School logo cut into a circle with a gold ring (renders crisply on navy)."""
+    raw = _get_logo_bytes()
+    if raw is None:
+        return None
+    try:
+        from PIL import ImageDraw
+        px = max(64, int(size / mm * 12))  # ~300 dpi
+        pil = ImageOps.exif_transpose(PilImage.open(BytesIO(raw))).convert("RGB")
+        inner = int(px * 0.86)
+        pil.thumbnail((inner, inner), PilImage.LANCZOS)
+        tile = PilImage.new("RGBA", (px, px), (255, 255, 255, 255))
+        tile.paste(pil, ((px - pil.width) // 2, (px - pil.height) // 2))
+        ImageDraw.Draw(tile).ellipse(
+            (0, 0, px - 1, px - 1), outline=(224, 165, 38, 255), width=max(2, int(px * 0.035)),
+        )
+        mask = PilImage.new("L", (px, px), 0)
+        ImageDraw.Draw(mask).ellipse((0, 0, px - 1, px - 1), fill=255)
+        tile.putalpha(mask)
+        out = BytesIO()
+        tile.save(out, format="PNG", optimize=True)
+        out.seek(0)
+        return Image(out, width=size, height=size)
+    except Exception:
+        return None
+
+
+def _page_decor(canvas, doc):
+    """Navy edge strip at the top and a quiet footer on every page."""
+    canvas.saveState()
+    w, h = A4
+    canvas.setFillColor(NAVY)
+    canvas.rect(0, h - 5 * mm, w, 5 * mm, stroke=0, fill=1)
+    canvas.setFillColor(STAR)
+    canvas.rect(0, h - 6.2 * mm, w, 1.2 * mm, stroke=0, fill=1)
+    canvas.setStrokeColor(DIVIDER)
+    canvas.setLineWidth(0.6)
+    canvas.line(10 * mm, 12 * mm, w - 10 * mm, 12 * mm)
+    canvas.setFont("Helvetica", 7)
+    canvas.setFillColor(LGRAY)
+    canvas.drawCentredString(
+        w / 2, 8 * mm,
+        "Generated by the School Management System. Please contact the school for any queries.",
+    )
+    canvas.restoreState()
+
+
 def build_pdf(
     student, class_name, subjects, average, overall_grade, total_score, out_of,
     present_days, total_days, att_percent, report, term, year, level,
     show_position, position_formatted, school_name, school_motto, interp_rows,
     vacation_date, resumption_date, promotion_status, next_class_name,
     raw_score_best_six=None, aggregate=None, show_aggregate=False,
+    best_six_subjects=None,
 ):
     """Build the complete PDF and return (BytesIO buffer, size)"""
     buffer = BytesIO()
+    M = 10 * mm
     pdf = SimpleDocTemplate(
         buffer, pagesize=A4,
-        leftMargin=12 * mm, rightMargin=12 * mm,
-        topMargin=12 * mm, bottomMargin=12 * mm,
+        leftMargin=M, rightMargin=M,
+        topMargin=10 * mm, bottomMargin=15 * mm,
     )
     styles = getSampleStyleSheet()
     elements = []
     para = make_para(styles)
-    FULL_W = A4[0] - 24 * mm
+    FULL_W = A4[0] - 2 * M
+    best_six_set = set(best_six_subjects or [])
+    STAR_GLYPH = '<font name="Helvetica-Bold" color="#d4900a" size="11">*</font>'
 
-    # ── Header ──────────────────────────────────────────────────────
-    logo_cell = load_logo_flowable(width=32 * mm, height=32 * mm) or para("", 9)
+    # ── Header: navy banner, round logo, serif school name ────────────
+    logo_cell = load_round_logo_flowable(28 * mm) or para("", 9)
 
-    photo_img = None
+    photo_cell = para("", 9)
     if student.photo:
         photo_url = student.photo.url
         photo_path = (
             os.path.join(settings.MEDIA_ROOT, str(student.photo))
             if not photo_url.startswith("http") else None
         )
-        photo_img = load_image_flowable(photo_path or photo_url, width=20 * mm, height=22 * mm)
-    photo_cell = photo_img or para("", 9)
+        photo_img = load_image_flowable(photo_path or photo_url, width=24 * mm, height=28 * mm)
+        if photo_img:
+            frame = Table([[photo_img]], colWidths=[24 * mm], rowHeights=[28 * mm])
+            frame.setStyle(TableStyle([
+                ("BOX", (0, 0), (-1, -1), 1.6, WHITE),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+            ]))
+            photo_cell = frame
 
+    term_label = TERM_LABELS.get(term, term)
     school_center = [
-        para(school_name, 15, bold=True, color=BLUE, align=TA_CENTER),
-        para(school_motto, 7, bold=False, color=LGRAY, align=TA_CENTER),
+        _fpara(escape(school_motto), "Helvetica-Oblique", 8, STAR, TA_CENTER),
+        Spacer(1, 1.5 * mm),
+        _fpara(escape(school_name), "Times-Bold", 22, WHITE, TA_CENTER, leading=25),
         Spacer(1, 2 * mm),
-        para("TERMINAL REPORT CARD", 11, bold=True, color=BLUE2, align=TA_CENTER),
-        para(TERM_LABELS.get(term, term), 8, bold=False, color=DGRAY, align=TA_CENTER),
+        _fpara("Terminal Report Card", "Helvetica-Bold", 10.5, STAR, TA_CENTER),
+        _fpara(f"{term_label}, {year}", "Helvetica", 8.5, colors.HexColor("#bfdbfe"), TA_CENTER),
     ]
-
     header_table = Table(
         [[logo_cell, school_center, photo_cell]],
-        colWidths=[36 * mm, 114 * mm, 36 * mm],
+        colWidths=[40 * mm, FULL_W - 80 * mm, 40 * mm],
     )
     header_table.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("ALIGN", (0, 0), (0, 0), "LEFT"),
-        ("ALIGN", (2, 0), (2, 0), "RIGHT"),
-        ("BACKGROUND", (0, 0), (-1, -1), WHITE),
-        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("ALIGN", (0, 0), (0, 0), "CENTER"),
+        ("ALIGN", (2, 0), (2, 0), "CENTER"),
+        ("BACKGROUND", (0, 0), (-1, -1), NAVY),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-        ("LEFTPADDING", (0, 0), (0, 0), 6),
-        ("RIGHTPADDING", (2, 0), (2, 0), 6),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
     ]))
     elements.append(header_table)
 
-    accent = Table([[""]], colWidths=[FULL_W])
-    accent.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), BLUE2),
-        ("TOPPADDING", (0, 0), (-1, -1), 1),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-        ("LEFTPADDING", (0, 0), (-1, -1), 0),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-    ]))
-    elements.append(accent)
+    gold_rule = Table([[""]], colWidths=[FULL_W], rowHeights=[1.6 * mm])
+    gold_rule.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), STAR)]))
+    elements.append(gold_rule)
     elements.append(Spacer(1, 4 * mm))
 
-    # ── Student info ────────────────────────────────────────────────
-    # NOTE: class_name is now passed in from the caller — it reflects the
-    # class the student was actually in for THIS term/year's results, not
-    # their current (possibly since-promoted) class. Do not recompute it
-    # here from student.school_class.
-    avg_color = GREEN if average >= 60 else (GOLD if average >= 45 else RED)
+    # ── Student block ────────────────────────────────────────────────
+    # class_name is passed in by the caller: the class the student was in for
+    # THIS term/year, not their current (possibly promoted) class.
+    promotion_label = escape(promotion_status) if promotion_status else "N/A"
+    next_class_label = escape(next_class_name) if next_class_name else "N/A"
 
-    promotion_label = promotion_status if promotion_status else "N/A"
-    next_class_label = next_class_name if next_class_name else "N/A"
-
-    # FIX: overall class POSITION row removed from the printed report.
-    # Subject-level positions (POS. column in the subject table below)
-    # are unaffected. position_formatted is still accepted as a parameter
-    # for now in case other callers rely on the signature, but it is no
-    # longer rendered anywhere in this function.
-    info_rows = [
-        [
-            para(f"<b>NAME:</b> {student.full_name}", 9),
-            para(f"<b>TOTAL MARKS:</b> {int(round(total_score))}", 9, color=BLUE2),
-        ],
-        [
-            para(f"<b>STAGE:</b> {class_name}", 9),
-            para(f"<b>AVERAGE:</b> {average} | <b>GRADE:</b> {overall_grade}", 9, color=avg_color),
-        ],
-        [
-            para(f"<b>PUPILS ON ROLL:</b> {out_of or '-'}", 9),
-            para(f"<b>TERM:</b> {TERM_LABELS.get(term, term)}", 9),
-        ],
-        [
-            para(f"<b>ADMISSION NO:</b> {student.admission_number}", 9),
-            para(
-                f"<b>BEST 6 RAW SCORE:</b> {raw_score_best_six if raw_score_best_six is not None else '-'}"
-                f" | <b>AGGREGATE:</b> {aggregate if aggregate is not None else '-'}",
-                9, color=BLUE2,
-            ) if show_aggregate else para("", 9),
-        ],
-        [
-            para(f"<b>PROMOTION STATUS:</b> {promotion_label}", 9, color=GREEN if promotion_status else BLUE2),
-            para(f"<b>NEXT CLASS:</b> {next_class_label}", 9, color=BLUE2 if not next_class_name else DGRAY),
-        ],
+    student_left = [
+        _fpara(escape(student.full_name), "Times-Bold", 17, NAVY, leading=20),
+        Spacer(1, 1.5 * mm),
+        _fpara(f"Admission no. <b>{escape(str(student.admission_number))}</b>", "Helvetica", 9, INK),
+        _fpara(
+            f"Class <b>{escape(str(class_name))}</b> &nbsp;&nbsp;|&nbsp;&nbsp; "
+            f"Pupils on roll <b>{out_of or '-'}</b>",
+            "Helvetica", 9, INK, leading=14,
+        ),
     ]
-    info_table = Table(info_rows, colWidths=[93 * mm, 93 * mm])
-    info_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), WHITE),
-        ("TOPPADDING", (0, 0), (-1, -1), 4),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-        ("LEFTPADDING", (0, 0), (-1, -1), 6),
-        ("LINEBELOW", (0, 0), (-1, -1), 0.35, DIVIDER),
-        ("ROWBACKGROUNDS", (0, 0), (-1, -1), [WHITE, GRAY]),
+    student_right = [
+        _fpara(f"Promotion status: <b>{promotion_label}</b>", "Helvetica", 9,
+               GREEN if promotion_status else INK, leading=14),
+        _fpara(f"Next class: <b>{next_class_label}</b>", "Helvetica", 9, INK, leading=14),
+    ]
+    student_table = Table([[student_left, student_right]], colWidths=[FULL_W - 68 * mm, 68 * mm])
+    student_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), PAPER),
+        ("LINEBEFORE", (0, 0), (0, 0), 3, STAR),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 10),
     ]))
-    elements.append(info_table)
-    elements.append(Spacer(1, 4 * mm))
+    elements.append(student_table)
+    elements.append(Spacer(1, 3 * mm))
+
+    # ── Result summary tiles (aggregate is the hero) ─────────────────
+    avg_color = GREEN if average >= 60 else (GOLD if average >= 45 else RED)
+    _, grade_fg = _grade_tint(overall_grade)
+    tiles = [
+        (str(int(round(total_score))), "Total marks", INK, False),
+        (str(average), "Average", avg_color, False),
+        (str(overall_grade), "Overall grade", grade_fg, False),
+    ]
+    if show_aggregate:
+        tiles += [
+            (str(raw_score_best_six) if raw_score_best_six is not None else "-", "Best 6 raw score", INK, False),
+            (str(aggregate) if aggregate is not None else "-", "Aggregate", STAR, True),
+        ]
+    tile_cells = [[
+        [
+            _fpara(val, "Times-Bold", 20, col, TA_CENTER, leading=23),
+            _fpara(label, "Helvetica", 7.5, colors.HexColor("#bfdbfe") if hero else MUTED, TA_CENTER),
+        ]
+        for val, label, col, hero in tiles
+    ]]
+    tile_table = Table(tile_cells, colWidths=[FULL_W / len(tiles)] * len(tiles))
+    tile_style = [
+        ("BACKGROUND", (0, 0), (-1, -1), PAPER),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]
+    for ci in range(len(tiles) - 1):
+        tile_style.append(("LINEAFTER", (ci, 0), (ci, 0), 4, WHITE))
+    if show_aggregate:
+        tile_style.append(("BACKGROUND", (len(tiles) - 1, 0), (len(tiles) - 1, 0), NAVY))
+    tile_table.setStyle(TableStyle(tile_style))
+    elements.append(tile_table)
+    elements.append(Spacer(1, 3 * mm))
 
     # ── Subject table ───────────────────────────────────────────────
-    elements.append(section_label_row(para, "ACADEMIC PERFORMANCE", FULL_W))
-    elements.append(Spacer(1, 1 * mm))
+    elements.append(section_label_row(para, "Academic performance", FULL_W))
+    elements.append(Spacer(1, 1.5 * mm))
 
     show_subject_position = show_position or any(sub.get("position") is not None for sub in subjects)
-
     exam_only = is_exam_only(level)
+
+    def head(text):
+        return _fpara(text, "Helvetica-Bold", 7.5, WHITE, TA_CENTER, leading=9)
+
     if exam_only:
-        subj_header = [
-            para(" SUBJECT", 8, bold=True, color=WHITE),
-            para("EXAM\n/100", 7, bold=True, color=WHITE, align=TA_CENTER),
-            para("TOTAL\n/100", 7, bold=True, color=WHITE, align=TA_CENTER),
-            para("GRADE", 7, bold=True, color=WHITE, align=TA_CENTER),
-            para("REMARK", 7, bold=True, color=WHITE, align=TA_CENTER),
-        ]
+        subj_header = [head("Subject"), head("Exam<br/>/100"), head("Total<br/>/100"), head("Grade"), head("Remark")]
         if show_subject_position:
-            subj_header.insert(2, para("POS.", 7, bold=True, color=WHITE, align=TA_CENTER))
+            subj_header.insert(3, head("Pos."))
         col_widths = (
-            [52 * mm, 18 * mm, 18 * mm, 16 * mm, 22 * mm, 30 * mm]
+            [58 * mm, 24 * mm, 24 * mm, 20 * mm, 24 * mm, 40 * mm]
             if show_subject_position else
-            [62 * mm, 22 * mm, 22 * mm, 18 * mm, 36 * mm]
+            [70 * mm, 28 * mm, 28 * mm, 24 * mm, 40 * mm]
         )
+        total_col, grade_col = 2, (4 if show_subject_position else 3)
     else:
-        subj_header = [
-            para(" SUBJECT", 8, bold=True, color=WHITE),
-            para("SBA\n/50", 7, bold=True, color=WHITE, align=TA_CENTER),
-            para("EXAM\n/50", 7, bold=True, color=WHITE, align=TA_CENTER),
-            para("TOTAL\n/100", 7, bold=True, color=WHITE, align=TA_CENTER),
-            para("GRADE", 7, bold=True, color=WHITE, align=TA_CENTER),
-            para("REMARK", 7, bold=True, color=WHITE, align=TA_CENTER),
-        ]
+        subj_header = [head("Subject"), head("SBA<br/>/50"), head("Exam<br/>/50"), head("Total<br/>/100"), head("Grade"), head("Remark")]
         if show_subject_position:
-            subj_header.insert(3, para("POS.", 7, bold=True, color=WHITE, align=TA_CENTER))
+            subj_header.insert(4, head("Pos."))
         col_widths = (
-            [58 * mm, 20 * mm, 20 * mm, 16 * mm, 22 * mm, 16 * mm, 34 * mm]
+            [62 * mm, 20 * mm, 20 * mm, 22 * mm, 18 * mm, 18 * mm, 30 * mm]
             if show_subject_position else
-            [66 * mm, 22 * mm, 22 * mm, 24 * mm, 18 * mm, 34 * mm]
+            [72 * mm, 22 * mm, 22 * mm, 24 * mm, 20 * mm, 30 * mm]
         )
+        total_col, grade_col = 3, (5 if show_subject_position else 4)
+    col_widths = [w * FULL_W / sum(col_widths) for w in col_widths]
+    subj_header[0] = _fpara("&nbsp;Subject", "Helvetica-Bold", 7.5, WHITE, TA_LEFT, leading=9)
+
+    def cell(text, size=8.5, bold=False, color=INK, align=TA_CENTER, font=None):
+        return _fpara(text, font or ("Helvetica-Bold" if bold else "Helvetica"), size, color, align)
 
     subj_rows = [subj_header]
-    for sub in subjects:
+    grade_styles = []
+    for idx, sub in enumerate(subjects, start=1):
         score_color = GREEN if sub["score"] >= 60 else (GOLD if sub["score"] >= 45 else RED)
+        g_bg, g_fg = _grade_tint(sub["grade"])
+        grade_styles.append(("BACKGROUND", (grade_col, idx), (grade_col, idx), g_bg))
+        name_html = f"&nbsp;{escape(str(sub['name']))}"
+        if sub["name"] in best_six_set:
+            name_html += f" {STAR_GLYPH}"
         if exam_only:
             row = [
-                para(f" {sub['name']}", 8),
-                para(_whole(sub.get("exam")), 8, align=TA_CENTER),
-                para(f'<b>{sub["score"]}</b>', 8, color=score_color, align=TA_CENTER),
-                para(f'<b>{sub["grade"]}</b>', 8, color=BLUE2, align=TA_CENTER),
-                para(sub["remark"], 7, align=TA_CENTER),
+                cell(name_html, 9, False, INK, TA_LEFT),
+                cell(_whole(sub.get("exam")), 8.5),
+                cell(f'{sub["score"]}', 9, True, score_color),
+                cell(f'{sub["grade"]}', 9.5, True, g_fg),
+                cell(escape(str(sub["remark"])), 7.5, False, MUTED),
             ]
             if show_subject_position:
-                row.insert(2, para(sub["position"] or "-", 8, align=TA_CENTER))
+                row.insert(3, cell(sub["position"] or "-", 8.5, False, MUTED))
         else:
             row = [
-                para(f" {sub['name']}", 8),
-                para(_whole(sub.get("sba")), 8, align=TA_CENTER),
-                para(_whole(sub.get("exam_score")), 8, align=TA_CENTER),
-                para(f'<b>{sub["score"]}</b>', 8, color=score_color, align=TA_CENTER),
-                para(f'<b>{sub["grade"]}</b>', 8, color=BLUE2, align=TA_CENTER),
-                para(sub["remark"], 7, align=TA_CENTER),
+                cell(name_html, 9, False, INK, TA_LEFT),
+                cell(_whole(sub.get("sba")), 8.5),
+                cell(_whole(sub.get("exam_score")), 8.5),
+                cell(f'{sub["score"]}', 9.5, True, score_color),
+                cell(f'{sub["grade"]}', 9.5, True, g_fg),
+                cell(escape(str(sub["remark"])), 7.5, False, MUTED),
             ]
             if show_subject_position:
-                row.insert(3, para(sub["position"] or "-", 8, align=TA_CENTER))
+                row.insert(4, cell(sub["position"] or "-", 8.5, False, MUTED))
         subj_rows.append(row)
 
     subj_table = Table(subj_rows, colWidths=col_widths, repeatRows=1)
-    total_col = (3 if show_subject_position else 2) if exam_only else (4 if show_subject_position else 3)
     subj_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), BLUE),
-        ("LINEBELOW", (0, 1), (-1, -1), 0.35, DIVIDER),
-        ("TOPPADDING", (0, 0), (-1, -1), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("BACKGROUND", (0, 0), (-1, 0), NAVY),
+        ("LINEBELOW", (0, 0), (-1, 0), 1.6, STAR),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, PAPER]),
+        ("BACKGROUND", (total_col, 1), (total_col, -1), STAR_LT),
+        *grade_styles,
+        ("LINEBELOW", (0, 1), (-1, -2), 0.35, DIVIDER),
+        ("BOX", (0, 0), (-1, -1), 0.6, MBLUE),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ("LEFTPADDING", (0, 0), (-1, -1), 3),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, GRAY]),
-        ("BACKGROUND", (total_col, 1), (total_col, -1), LBLUE),
     ]))
     elements.append(subj_table)
+    if best_six_set:
+        elements.append(Spacer(1, 1.2 * mm))
+        elements.append(_fpara(f"{STAR_GLYPH} Subjects counted in the best six", "Helvetica", 7, MUTED))
+    elements.append(Spacer(1, 3 * mm))
 
     # ── Attendance + Remarks ───────────────────────────────────────
-    att_label = section_label_row(para, "ATTENDANCE & CONDUCT", 90 * mm)
-    rem_label = section_label_row(para, "REMARKS", 90 * mm)
+    BLOCK_W = (FULL_W - 4 * mm) / 2
+    att_label = section_label_row(para, "Attendance & conduct", BLOCK_W)
+    rem_label = section_label_row(para, "Remarks", BLOCK_W)
+
+    def kv(label, value, color=INK, label_color=NAVY):
+        return [
+            _fpara(label, "Helvetica-Bold", 8, label_color),
+            _fpara(value, "Helvetica", 8.5, color),
+        ]
 
     att_rows = []
     if total_days > 0:
-        att_rows.append([
-            para("Days Present:", 8, bold=True, color=BLUE2),
-            para(f"{present_days} / {total_days} ({att_percent}%)", 8),
-        ])
         absent = total_days - present_days
-        att_rows.append([
-            para("Days Absent:", 8, bold=True, color=BLUE2),
-            para(str(absent), 8, color=RED if absent > 3 else DGRAY),
-        ])
+        att_rows.append(kv("Days present", f"{present_days} / {total_days} ({att_percent}%)"))
+        att_rows.append(kv("Days absent", str(absent), RED if absent > 3 else INK))
     else:
-        att_rows.append([
-            para("Attendance:", 8, bold=True, color=BLUE2),
-            para("No data recorded.", 8, color=LGRAY),
-        ])
+        att_rows.append(kv("Attendance", "No data recorded.", LGRAY))
 
     if report:
         if report.conduct:
-            att_rows.append([
-                para("Conduct:", 8, bold=True, color=BLUE2),
-                para(report.conduct, 8),
-            ])
+            att_rows.append(kv("Conduct", escape(report.conduct)))
         if report.interest:
-            att_rows.append([
-                para("Interest:", 8, bold=True, color=BLUE2),
-                para(report.interest, 8),
-            ])
+            att_rows.append(kv("Interest", escape(report.interest)))
         if vacation_date:
-            att_rows.append([
-                para("Vacation Date:", 8, bold=True, color=GREEN),
-                para(fmt_date(vacation_date), 8, color=GREEN),
-            ])
+            att_rows.append(kv("Vacation date", fmt_date(vacation_date), GREEN, GREEN))
         if resumption_date:
-            att_rows.append([
-                para("Resumption Date:", 8, bold=True, color=GREEN),
-                para(fmt_date(resumption_date), 8, color=GREEN),
-            ])
+            att_rows.append(kv("Resumption date", fmt_date(resumption_date), GREEN, GREEN))
 
-    att_inner = Table(att_rows, colWidths=[28 * mm, 58 * mm])
+    att_inner = Table(att_rows, colWidths=[28 * mm, BLOCK_W - 28 * mm])
     att_inner.setStyle(TableStyle([
-        ("TOPPADDING", (0, 0), (-1, -1), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
         ("LINEBELOW", (0, 0), (-1, -1), 0.35, DIVIDER),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
     ]))
+    att_parts = [[att_label], [att_inner]]
+    if total_days > 0:
+        pct = max(0.0, min(1.0, present_days / total_days))
+        bar_w = BLOCK_W - 16 * mm
+        bar_color = GREEN if pct >= 0.8 else (colors.HexColor("#f59e0b") if pct >= 0.6 else RED)
+        bar = Table([["", ""]], colWidths=[max(bar_w * pct, 0.1), max(bar_w * (1 - pct), 0.1)], rowHeights=[2.2 * mm])
+        bar.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (0, 0), bar_color),
+            ("BACKGROUND", (1, 0), (1, 0), DIVIDER),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+        ]))
+        bar_wrap = Table([[bar]], colWidths=[BLOCK_W])
+        bar_wrap.setStyle(TableStyle([
+            ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+            ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        att_parts.append([bar_wrap])
 
     teacher_remark = report.teacher_remark if report and report.teacher_remark else None
     head_teacher_remark = report.head_teacher_remark if report and report.head_teacher_remark else None
     attitude = report.attitude if report and report.attitude else None
+
+    def remark(text, empty):
+        if text:
+            return _fpara(escape(text), "Times-Italic", 9, INK, leading=11.5)
+        return _fpara(empty, "Helvetica", 8.5, LGRAY)
+
     rem_rows = [
-        [para("<b>Attitude:</b>", 8, color=BLUE2)],
-        [para(escape(attitude), 9, color=DGRAY) if attitude else para("Not recorded.", 9, color=LGRAY)],
-        [para("<b>Class Teacher:</b>", 8, color=BLUE2)],
-        [para(f'"{escape(teacher_remark)}"', 9, color=DGRAY) if teacher_remark else para("No remarks recorded.", 9, color=LGRAY)],
-        [para("<b>Head Teacher:</b>", 8, color=BLUE2)],
-        [para(f'"{escape(head_teacher_remark)}"', 9, color=DGRAY) if head_teacher_remark else para("No remarks recorded.", 9, color=LGRAY)],
+        [_fpara("Attitude", "Helvetica-Bold", 8, NAVY)],
+        [remark(attitude, "Not recorded.")],
+        [_fpara("Class teacher", "Helvetica-Bold", 8, NAVY)],
+        [remark(teacher_remark, "No remarks recorded.")],
+        [_fpara("Head teacher", "Helvetica-Bold", 8, NAVY)],
+        [remark(head_teacher_remark, "No remarks recorded.")],
     ]
-    rem_inner = Table(rem_rows, colWidths=[86 * mm])
+    rem_inner = Table(rem_rows, colWidths=[BLOCK_W])
     rem_inner.setStyle(TableStyle([
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-        ("LEFTPADDING", (0, 0), (-1, -1), 6),
-        ("LINEBELOW", (0, 0), (-1, -1), 0.35, DIVIDER),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("LINEBELOW", (0, 1), (-1, 1), 0.35, DIVIDER),
+        ("LINEBELOW", (0, 3), (-1, 3), 0.35, DIVIDER),
     ]))
 
-    att_block = Table([[att_label], [att_inner]], colWidths=[90 * mm])
-    att_block.setStyle(TableStyle([
-        ("TOPPADDING", (0, 0), (-1, -1), 0),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-        ("LEFTPADDING", (0, 0), (-1, -1), 0),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-        ("BACKGROUND", (0, 0), (-1, -1), WHITE),
-    ]))
-    rem_block = Table([[rem_label], [rem_inner]], colWidths=[90 * mm])
-    rem_block.setStyle(TableStyle([
-        ("TOPPADDING", (0, 0), (-1, -1), 0),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-        ("LEFTPADDING", (0, 0), (-1, -1), 0),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-        ("BACKGROUND", (0, 0), (-1, -1), WHITE),
-    ]))
+    def block(parts):
+        t = Table(parts, colWidths=[BLOCK_W])
+        t.setStyle(TableStyle([
+            ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ("BACKGROUND", (0, 1), (-1, -1), PAPER),
+        ]))
+        return t
 
-    bottom_table = Table([[att_block, rem_block]], colWidths=[93 * mm, 93 * mm])
+    bottom_table = Table(
+        [[block(att_parts), "", block([[rem_label], [rem_inner]])]],
+        colWidths=[BLOCK_W, 4 * mm, BLOCK_W],
+    )
     bottom_table.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 0),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-        ("TOPPADDING", (0, 0), (-1, -1), 0),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
     ]))
     elements.append(bottom_table)
-    elements.append(Spacer(1, 4 * mm))
+    elements.append(Spacer(1, 3 * mm))
 
-    # ── Result interpretation ─────────────────────────────────────
-    elements.append(section_label_row(para, "RESULT INTERPRETATION KEY", FULL_W))
-    elements.append(Spacer(1, 1 * mm))
+    # ── Grading key: tinted by grade ──────────────────────────────
+    key_heading = [section_label_row(para, "Grading key", FULL_W), Spacer(1, 1.5 * mm)]
 
-    interp_data = [
-        [
-            para(f" {row[0]}", 7, color=DGRAY),
-            para(row[1], 7, color=DGRAY, align=TA_CENTER),
-            para(row[2], 7, color=DGRAY, align=TA_RIGHT),
-        ]
-        for row in interp_rows
+    def key_cell(text):
+        text = (text or "").strip()
+        return _fpara(escape(text), "Helvetica", 7.5, INK, TA_CENTER)
+
+    interp_data = [[key_cell(c) for c in row] for row in interp_rows]
+    key_style = [
+        ("TOPPADDING", (0, 0), (-1, -1), 3.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LINEAFTER", (0, 0), (-2, -1), 3, WHITE),
+        ("LINEBELOW", (0, 0), (-1, -2), 3, WHITE),
     ]
-    interp_table = Table(interp_data, colWidths=[62 * mm, 62 * mm, 62 * mm])
-    interp_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), WHITE),
-        ("LINEBELOW", (0, 0), (-1, -1), 0.35, DIVIDER),
-        ("TOPPADDING", (0, 0), (-1, -1), 4),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-        ("LEFTPADDING", (0, 0), (-1, -1), 4),
-        ("ROWBACKGROUNDS", (0, 0), (-1, -1), [WHITE, GRAY]),
-    ]))
-    elements.append(interp_table)
+    for ri, row in enumerate(interp_rows):
+        for ci, text in enumerate(row):
+            if ":" in (text or ""):
+                g = text.split(":", 1)[1].strip().split()[0]
+                key_style.append(("BACKGROUND", (ci, ri), (ci, ri), _grade_tint(g)[0]))
+    interp_table = Table(interp_data, colWidths=[FULL_W / 3] * 3)
+    interp_table.setStyle(TableStyle(key_style))
+    elements.append(KeepTogether(key_heading + [interp_table]))
 
-    # ── Footer ──────────────────────────────────────────────────────
-    elements.append(Spacer(1, 4 * mm))
-    elements.append(HRFlowable(width="100%", thickness=0.6, color=DIVIDER))
-    elements.append(Spacer(1, 2 * mm))
-    elements.append(para(
-        "This report was generated automatically by the School Management System. "
-        "Please contact the school for any queries.",
-        7, color=LGRAY, align=TA_CENTER,
-    ))
-
-    # ── Build and stream ──────────────────────────────────────────
-    pdf.build(elements)
+    # ── Build ────────────────────────────────────────────────────────
+    pdf.build(elements, onFirstPage=_page_decor, onLaterPages=_page_decor)
     pdf_size = buffer.tell()
     buffer.seek(0)
     return buffer, pdf_size

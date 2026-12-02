@@ -179,12 +179,10 @@ const EMPTY_REMARKS = {
 // Sub-components
 // ---------------------------------------------------------------------------
 
-const SectionHeader = ({ icon, title }) => (
-  <div className="flex items-center gap-2 mb-3">
-    <span aria-hidden="true">{icon}</span>
-    <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-      {title}
-    </h3>
+const SectionHeader = ({ title }) => (
+  <div className="flex items-center gap-3 mb-4">
+    <span className="w-1 h-5 rounded-full bg-amber-400" aria-hidden="true" />
+    <h3 className="font-serif text-base font-bold text-slate-800">{title}</h3>
     <div className="flex-1 h-px bg-slate-100" />
   </div>
 );
@@ -685,68 +683,43 @@ const Reports = () => {
         {report && !loading && (
           <div className="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
             {/* ─ Header banner ─ */}
-            <div className="bg-gradient-to-br from-slate-800 to-blue-900 p-6 text-white">
-              <div className="flex items-start justify-between gap-4">
+            <div className="bg-[#0f2747] text-white">
+              <div className="h-1.5 bg-amber-400" />
+              <div className="flex items-center gap-4 sm:gap-6 px-5 sm:px-8 py-6">
                 <img
                   src="/logo.jpeg"
                   alt="School logo"
-                  className="w-24 h-24 rounded-xl object-contain bg-white p-1 shadow-lg flex-shrink-0"
+                  className="w-20 h-20 sm:w-28 sm:h-28 rounded-full object-contain bg-white p-1 ring-4 ring-amber-400/70 shadow-xl flex-shrink-0"
                   onError={(e) => {
                     e.currentTarget.style.display = "none";
                   }}
                 />
-                <div className="flex-1 space-y-1">
-                  <p className="text-[10px] font-bold text-blue-300 uppercase tracking-widest">
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs italic text-amber-300">
                     {level === "nursery_kg"
-                      ? "GLOBAL LEADERS"
-                      : "POWER KNOWLEDGE WISDOM"}
+                      ? "Global Leaders"
+                      : "Power · Knowledge · Wisdom"}
                   </p>
-                  <h2 className="text-xl font-bold leading-tight">
+                  <h2 className="font-serif text-2xl sm:text-3xl font-bold leading-tight">
                     {report.school_name || "BETHEL STAR ACADEMY"}
                   </h2>
-                  <div className="pt-2 border-t border-white/10 mt-2 space-y-0.5">
-                    <p className="font-semibold text-base">{report.student}</p>
-                    <p className="text-blue-200 text-sm">
-                      Adm No:&nbsp;
-                      <span className="font-mono text-white">
-                        {report.admission_number || "-"}
-                      </span>
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <span className="px-2 py-0.5 bg-white/10 rounded-full text-blue-100 text-xs">
-                      {report.school_class || "-"}
-                    </span>
-                    <span className="px-2 py-0.5 bg-white/10 rounded-full text-blue-100 text-xs">
-                      {TERMS.find((t) => t.value === report.term)?.label ||
-                        report.term}
-                      &nbsp;{report.year}
-                    </span>
-                    {report.promotion_status && (
-                      <PromotionBadge status={report.promotion_status} />
-                    )}
-                    {report.next_class_name && (
-                      <span className="px-2 py-0.5 bg-white/10 rounded-full text-blue-100 text-xs">
-                        {report.promotion_status === "transferred"
-                          ? "↪"
-                          : "→"}
-                        &nbsp;
-                        {report.next_class_name}
-                      </span>
-                    )}
-                  </div>
+                  <p className="text-sm text-blue-200 mt-1">
+                    Terminal report card &middot;{" "}
+                    {TERMS.find((t) => t.value === report.term)?.label ||
+                      report.term}{" "}
+                    {report.year}
+                  </p>
                 </div>
-
                 <div className="flex-shrink-0">
                   {report.photo ? (
                     <img
                       src={report.photo}
                       alt={`Photo of ${report.student}`}
-                      className="w-20 h-20 rounded-xl border-2 border-white/25 object-cover shadow-lg"
+                      className="w-20 h-24 sm:w-24 sm:h-28 rounded-lg border-2 border-white/30 object-cover shadow-lg"
                     />
                   ) : (
                     <div
-                      className="w-20 h-20 rounded-xl border-2 border-white/25 bg-blue-700/40 flex items-center justify-center text-3xl font-bold text-white/70 shadow-lg"
+                      className="w-20 h-24 sm:w-24 sm:h-28 rounded-lg border-2 border-white/30 bg-blue-700/40 flex items-center justify-center font-serif text-4xl font-bold text-white/70 shadow-lg"
                       aria-hidden="true"
                     >
                       {report.student?.[0] || "?"}
@@ -756,52 +729,76 @@ const Reports = () => {
               </div>
             </div>
 
-            {/* ─ Stats strip ─ */}
+            {/* ─ Student strip ─ */}
+            <div className="px-5 sm:px-8 py-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-serif text-2xl font-bold text-slate-900">
+                  {report.student}
+                </h3>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  Admission no.{" "}
+                  <span className="font-mono text-slate-700">
+                    {report.admission_number || "-"}
+                  </span>
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
+                  {report.school_class || "-"}
+                </span>
+                {report.promotion_status && (
+                  <PromotionBadge status={report.promotion_status} />
+                )}
+                {report.next_class_name && (
+                  <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
+                    {report.promotion_status === "transferred" ? "↪" : "→"}
+                    &nbsp;{report.next_class_name}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* ─ Results summary ─ */}
             <div
               className={`grid grid-cols-2 ${
                 report.show_aggregate ? "sm:grid-cols-5" : "sm:grid-cols-3"
-              } divide-x divide-slate-100 border-b border-slate-100`}
+              } gap-3 px-5 sm:px-8 py-5 bg-slate-50/70 border-b border-slate-100`}
             >
               {[
+                { label: "Total marks", value: fmt(report.total_score), cls: "text-slate-800" },
+                { label: "Average", value: fmt(report.average_score), cls: avgColor },
                 {
-                  label: "Total Marks",
-                  value: fmt(report.total_score),
-                  cls: "text-slate-700",
-                },
-                {
-                  label: "Average",
-                  value: fmt(report.average_score),
-                  cls: avgColor,
-                },
-                {
-                  label: "Overall Grade",
+                  label: "Overall grade",
                   value: report.overall_grade ?? "-",
-                  cls: `font-extrabold ${
-                    GRADE_COLORS[report.overall_grade]
-                      ? "text-green-700"
-                      : "text-slate-700"
-                  }`,
+                  cls: "text-slate-800",
                 },
                 ...(report.show_aggregate
                   ? [
-                      {
-                        label: "Best 6 Raw Score",
-                        value: fmt(report.raw_score_best_six),
-                        cls: "text-slate-700",
-                      },
-                      {
-                        label: "Aggregate",
-                        value: fmt(report.aggregate),
-                        cls: "text-blue-700",
-                      },
+                      { label: "Best 6 raw score", value: fmt(report.raw_score_best_six), cls: "text-slate-800" },
+                      { label: "Aggregate", value: fmt(report.aggregate), hero: true },
                     ]
                   : []),
               ].map((stat) => (
-                <div key={stat.label} className="p-4 text-center">
-                  <div className={`text-2xl font-bold ${stat.cls}`}>
+                <div
+                  key={stat.label}
+                  className={`rounded-xl p-4 text-center border ${
+                    stat.hero
+                      ? "bg-[#0f2747] border-amber-400 col-span-2 sm:col-span-1 shadow-md"
+                      : "bg-white border-slate-200"
+                  }`}
+                >
+                  <div
+                    className={`font-serif text-3xl font-bold ${
+                      stat.hero ? "text-amber-300" : stat.cls
+                    }`}
+                  >
                     {stat.value}
                   </div>
-                  <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mt-1">
+                  <div
+                    className={`text-xs font-medium mt-1 ${
+                      stat.hero ? "text-blue-200" : "text-slate-500"
+                    }`}
+                  >
                     {stat.label}
                   </div>
                 </div>
@@ -809,39 +806,29 @@ const Reports = () => {
             </div>
 
             {/* ─ Subject table ─ */}
-            <div className="p-6 border-b border-slate-100">
-              <SectionHeader icon="📚" title="Subject Results" />
-              <div className="rounded-lg border border-slate-100 overflow-x-auto">
+            <div className="px-5 sm:px-8 py-6 border-b border-slate-100">
+              <SectionHeader title="Subject results" />
+              <div className="rounded-xl border border-slate-200 overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="bg-slate-700 text-white">
-                      <th className="px-3 py-2.5 text-left text-xs font-semibold tracking-wide">
-                        SUBJECT
-                      </th>
+                    <tr className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                      <th className="px-4 py-3 text-left text-xs font-semibold">Subject</th>
                       {isExamOnly(level) ? (
-                        <th className="px-3 py-2.5 text-center text-xs font-semibold tracking-wide">EXAM /100</th>
+                        <th className="px-3 py-3 text-center text-xs font-semibold">Exam /100</th>
                       ) : (
                         <>
-                          <th className="px-3 py-2.5 text-center text-xs font-semibold tracking-wide">SBA /50</th>
-                          <th className="px-3 py-2.5 text-center text-xs font-semibold tracking-wide">EXAM /50</th>
+                          <th className="px-3 py-3 text-center text-xs font-semibold">SBA /50</th>
+                          <th className="px-3 py-3 text-center text-xs font-semibold">Exam /50</th>
                         </>
                       )}
-                      <th className="px-3 py-2.5 text-center text-xs font-semibold tracking-wide bg-blue-800/60">
-                        TOTAL
-                        <br />
-                        <span className="font-normal opacity-60">/100</span>
+                      <th className="px-3 py-3 text-center text-xs font-semibold text-[#0f2747] bg-amber-50">
+                        Total /100
                       </th>
                       {showSubjectPosition && (
-                        <th className="px-3 py-2.5 text-center text-xs font-semibold tracking-wide">
-                          POS.
-                        </th>
+                        <th className="px-3 py-3 text-center text-xs font-semibold">Position</th>
                       )}
-                      <th className="px-3 py-2.5 text-center text-xs font-semibold tracking-wide">
-                        GRADE
-                      </th>
-                      <th className="px-3 py-2.5 text-center text-xs font-semibold tracking-wide">
-                        REMARK
-                      </th>
+                      <th className="px-3 py-3 text-center text-xs font-semibold">Grade</th>
+                      <th className="px-3 py-3 text-left text-xs font-semibold">Remark</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -849,71 +836,79 @@ const Reports = () => {
                       const badgeCls =
                         GRADE_COLORS[sub.grade] || "bg-slate-100 text-slate-600";
                       const metrics = scoreResult(sub, level);
+                      const pct = Math.min(100, Math.max(0, Number(sub.score) || 0));
+                      const barCls =
+                        pct >= 60 ? "bg-green-500" : pct >= 40 ? "bg-amber-400" : "bg-red-500";
                       return (
                         <tr
                           key={sub.subject ?? i}
-                          className={`border-t border-slate-50 hover:bg-blue-50/30 transition-colors ${
-                            i % 2 === 0 ? "bg-white" : "bg-slate-50/40"
-                          }`}
+                          className="border-t border-slate-100 first:border-t-0 hover:bg-slate-50/70 transition-colors"
                         >
-                          <td className="px-3 py-2.5 font-medium text-slate-700">
+                          <td className="px-4 py-3 font-medium text-slate-800">
                             {sub.subject}
                             {report.best_six_subjects?.includes(sub.subject) && (
-                              <span className="ml-1 text-amber-500" title="Counted in best six">
+                              <span className="ml-1.5 text-amber-500" title="Counted in best six">
                                 ★
                               </span>
                             )}
                           </td>
                           {isExamOnly(level) ? (
-                            <td className="px-3 py-2.5 text-center font-mono text-slate-600">{fmt(sub.exam)}</td>
+                            <td className="px-3 py-3 text-center font-mono text-slate-600">{fmt(sub.exam)}</td>
                           ) : (
                             <>
-                              <td className="px-3 py-2.5 text-center font-mono text-slate-600">{fmt(metrics.sba)}</td>
-                              <td className="px-3 py-2.5 text-center font-mono text-slate-600">{fmt(metrics.examScore)}</td>
+                              <td className="px-3 py-3 text-center font-mono text-slate-600">{fmt(metrics.sba)}</td>
+                              <td className="px-3 py-3 text-center font-mono text-slate-600">{fmt(metrics.examScore)}</td>
                             </>
                           )}
-                          <td className="px-3 py-2.5 text-center font-mono font-bold text-blue-700 bg-blue-50/50">
-                            {fmt(sub.score)}
+                          <td className="px-3 py-3 text-center bg-amber-50/50">
+                            <div className="font-mono font-bold text-slate-900">{fmt(sub.score)}</div>
+                            <div className="mt-1 h-1 w-14 mx-auto rounded-full bg-slate-200 overflow-hidden">
+                              <div className={`h-full rounded-full ${barCls}`} style={{ width: `${pct}%` }} />
+                            </div>
                           </td>
                           {showSubjectPosition && (
-                            <td className="px-3 py-2.5 text-center text-slate-500 font-semibold">
+                            <td className="px-3 py-3 text-center text-slate-600 font-semibold">
                               {sub.subject_position ?? "-"}
                             </td>
                           )}
-                          <td className="px-3 py-2.5 text-center">
+                          <td className="px-3 py-3 text-center">
                             <span
-                              className={`px-2 py-0.5 rounded-full text-xs font-bold ${badgeCls}`}
+                              className={`inline-flex items-center justify-center min-w-[2rem] h-8 px-1 rounded-full text-sm font-bold ${badgeCls}`}
                             >
                               {sub.grade}
                             </span>
                           </td>
-                          <td className="px-3 py-2.5 text-center">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-xs ${badgeCls}`}
-                            >
-                              {sub.remark || "-"}
-                            </span>
-                          </td>
+                          <td className="px-3 py-3 text-xs text-slate-500">{sub.remark || "-"}</td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
               </div>
+              {report.show_aggregate && (
+                <p className="mt-2 text-xs text-slate-500">
+                  <span className="text-amber-500">★</span> Subjects counted in the best six
+                </p>
+              )}
 
               {/* Grade key */}
-              <div className="mt-3 p-3 bg-slate-50 rounded-lg border border-slate-100 text-[11px]">
-                <p className="font-bold text-slate-500 uppercase tracking-wider text-[10px] mb-1.5">
-                  Result Interpretation
+              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <p className="text-xs font-semibold text-slate-600 mb-2">
+                  How grades are given
                 </p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-0.5 gap-x-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-1.5">
                   {gradeScale.map((g) => (
-                    <span key={g.grade} className="text-slate-500">
-                      {g.range}:{" "}
-                      <b className="text-slate-700">
-                        {g.grade} – {g.label}
-                      </b>
-                    </span>
+                    <div key={g.grade} className="flex items-center gap-2 text-xs text-slate-600">
+                      <span
+                        className={`inline-flex items-center justify-center min-w-[1.5rem] h-6 px-1 rounded-full text-[11px] font-bold ${
+                          GRADE_COLORS[g.grade] || "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {g.grade}
+                      </span>
+                      <span className="font-mono text-slate-500 w-14">{g.range}</span>
+                      <span className="font-medium text-slate-700">{g.label}</span>
+                    </div>
                   ))}
                 </div>
               </div>
