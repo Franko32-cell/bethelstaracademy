@@ -85,6 +85,7 @@ from .grades import (
     fmt_date,
 )
 from .result_view import assign_subject_positions
+from .report_summary import compute_best_six
 from apps.results.views import format_position
 
 # ---------------------------------------------------------------------------
@@ -281,6 +282,14 @@ def _computed_score(result: Result) -> float:
 # response by DRF's default exception handling automatically.
 # ---------------------------------------------------------------------------
 
+def _whole(value):
+    """Whole-number display (half-up). Empty/zero shows '-', like before."""
+    if not value:
+        return "-"
+    from apps.results.scoring import round_half_up
+    return str(int(round_half_up(value, 0)))
+
+
 def generate_student_report_pdf(student_id, term, year):
     """
     Build a student's terminal report PDF for (student_id, term, year).
@@ -443,6 +452,12 @@ def generate_student_report_pdf(student_id, term, year):
     average = round(total_score / subject_count) if subject_count else 0
     overall_grade = get_overall_grade(average, thresholds)
 
+    # Best-six raw score + aggregate (Basic 1 -> JHS; not nursery/KG)
+    best_six = compute_best_six(
+        [{"name": s["name"], "score": s["score"], "grade": s["grade"]} for s in subjects],
+        enabled=show_position,
+    )
+
     # ── Class roll count + overall position ─────────────────────────
     # Overall class position is computed here for internal use, but is
     # intentionally no longer printed on the report — see build_pdf(),
@@ -538,6 +553,9 @@ def generate_student_report_pdf(student_id, term, year):
         resumption_date=resumption_date,
         promotion_status=promotion_status,
         next_class_name=next_class_name,
+        raw_score_best_six=best_six["raw_score"],
+        aggregate=best_six["aggregate"],
+        show_aggregate=show_position,
     )
 
     name_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", student.full_name.strip()).strip("_")
@@ -591,6 +609,7 @@ def build_pdf(
     present_days, total_days, att_percent, report, term, year, level,
     show_position, position_formatted, school_name, school_motto, interp_rows,
     vacation_date, resumption_date, promotion_status, next_class_name,
+    raw_score_best_six=None, aggregate=None, show_aggregate=False,
 ):
     """Build the complete PDF and return (BytesIO buffer, size)"""
     buffer = BytesIO()
@@ -605,7 +624,7 @@ def build_pdf(
     FULL_W = A4[0] - 24 * mm
 
     # ── Header ──────────────────────────────────────────────────────
-    logo_cell = load_logo_flowable(width=22 * mm, height=22 * mm) or para("", 9)
+    logo_cell = load_logo_flowable(width=32 * mm, height=32 * mm) or para("", 9)
 
     photo_img = None
     if student.photo:
@@ -627,7 +646,7 @@ def build_pdf(
 
     header_table = Table(
         [[logo_cell, school_center, photo_cell]],
-        colWidths=[25 * mm, 136 * mm, 25 * mm],
+        colWidths=[36 * mm, 114 * mm, 36 * mm],
     )
     header_table.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -670,7 +689,7 @@ def build_pdf(
     info_rows = [
         [
             para(f"<b>NAME:</b> {student.full_name}", 9),
-            para(f"<b>TOTAL MARKS:</b> {total_score}", 9, color=BLUE2),
+            para(f"<b>TOTAL MARKS:</b> {int(round(total_score))}", 9, color=BLUE2),
         ],
         [
             para(f"<b>STAGE:</b> {class_name}", 9),
@@ -682,7 +701,11 @@ def build_pdf(
         ],
         [
             para(f"<b>ADMISSION NO:</b> {student.admission_number}", 9),
-            para("", 9),
+            para(
+                f"<b>BEST 6 RAW SCORE:</b> {raw_score_best_six if raw_score_best_six is not None else '-'}"
+                f" | <b>AGGREGATE:</b> {aggregate if aggregate is not None else '-'}",
+                9, color=BLUE2,
+            ) if show_aggregate else para("", 9),
         ],
         [
             para(f"<b>PROMOTION STATUS:</b> {promotion_label}", 9, color=GREEN if promotion_status else BLUE2),
@@ -726,9 +749,6 @@ def build_pdf(
     else:
         subj_header = [
             para(" SUBJECT", 8, bold=True, color=WHITE),
-            para("T1\n/20", 7, bold=True, color=WHITE, align=TA_CENTER),
-            para("GW\n/20", 7, bold=True, color=WHITE, align=TA_CENTER),
-            para("T2\n/20", 7, bold=True, color=WHITE, align=TA_CENTER),
             para("SBA\n/50", 7, bold=True, color=WHITE, align=TA_CENTER),
             para("EXAM\n/50", 7, bold=True, color=WHITE, align=TA_CENTER),
             para("TOTAL\n/100", 7, bold=True, color=WHITE, align=TA_CENTER),
@@ -736,11 +756,11 @@ def build_pdf(
             para("REMARK", 7, bold=True, color=WHITE, align=TA_CENTER),
         ]
         if show_subject_position:
-            subj_header.insert(6, para("POS.", 7, bold=True, color=WHITE, align=TA_CENTER))
+            subj_header.insert(3, para("POS.", 7, bold=True, color=WHITE, align=TA_CENTER))
         col_widths = (
-            [46 * mm, 12 * mm, 12 * mm, 12 * mm, 12 * mm, 12 * mm, 16 * mm, 12 * mm, 18 * mm, 30 * mm]
+            [58 * mm, 20 * mm, 20 * mm, 16 * mm, 22 * mm, 16 * mm, 34 * mm]
             if show_subject_position else
-            [54 * mm, 14 * mm, 14 * mm, 14 * mm, 14 * mm, 14 * mm, 18 * mm, 14 * mm, 42 * mm]
+            [66 * mm, 22 * mm, 22 * mm, 24 * mm, 18 * mm, 34 * mm]
         )
 
     subj_rows = [subj_header]
@@ -749,7 +769,7 @@ def build_pdf(
         if exam_only:
             row = [
                 para(f" {sub['name']}", 8),
-                para(str(sub.get("exam") or "-"), 8, align=TA_CENTER),
+                para(_whole(sub.get("exam")), 8, align=TA_CENTER),
                 para(f'<b>{sub["score"]}</b>', 8, color=score_color, align=TA_CENTER),
                 para(f'<b>{sub["grade"]}</b>', 8, color=BLUE2, align=TA_CENTER),
                 para(sub["remark"], 7, align=TA_CENTER),
@@ -759,21 +779,18 @@ def build_pdf(
         else:
             row = [
                 para(f" {sub['name']}", 8),
-                para(str(sub.get("test1") or "-"), 8, align=TA_CENTER),
-                para(str(sub.get("group_work") or "-"), 8, align=TA_CENTER),
-                para(str(sub.get("test2") or "-"), 8, align=TA_CENTER),
-                para(str(sub.get("sba") or "-"), 8, align=TA_CENTER),
-                para(str(sub.get("exam_score") or "-"), 8, align=TA_CENTER),
+                para(_whole(sub.get("sba")), 8, align=TA_CENTER),
+                para(_whole(sub.get("exam_score")), 8, align=TA_CENTER),
                 para(f'<b>{sub["score"]}</b>', 8, color=score_color, align=TA_CENTER),
                 para(f'<b>{sub["grade"]}</b>', 8, color=BLUE2, align=TA_CENTER),
                 para(sub["remark"], 7, align=TA_CENTER),
             ]
             if show_subject_position:
-                row.insert(6, para(sub["position"] or "-", 8, align=TA_CENTER))
+                row.insert(3, para(sub["position"] or "-", 8, align=TA_CENTER))
         subj_rows.append(row)
 
     subj_table = Table(subj_rows, colWidths=col_widths, repeatRows=1)
-    total_col = (3 if show_subject_position else 2) if exam_only else (7 if show_subject_position else 6)
+    total_col = (3 if show_subject_position else 2) if exam_only else (4 if show_subject_position else 3)
     subj_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), BLUE),
         ("LINEBELOW", (0, 1), (-1, -1), 0.35, DIVIDER),

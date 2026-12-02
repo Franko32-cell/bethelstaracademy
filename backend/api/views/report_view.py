@@ -43,6 +43,7 @@ from .grades import (
     get_overall_grade,
 )
 from .result_view import assign_subject_positions
+from .report_summary import compute_best_six
 from apps.results.views import format_position
 
 # ---------------------------------------------------------------------------
@@ -220,6 +221,10 @@ class ReportResponseSerializer(serializers.Serializer):
     total_score = serializers.IntegerField()
     average_score = serializers.IntegerField()
     overall_grade = serializers.CharField()
+    show_aggregate = serializers.BooleanField()
+    raw_score_best_six = serializers.IntegerField(allow_null=True)
+    aggregate = serializers.IntegerField(allow_null=True)
+    best_six_subjects = serializers.ListField(child=serializers.CharField())
     subjects_passed = serializers.IntegerField()
     subjects_failed = serializers.IntegerField()
     out_of = serializers.IntegerField(allow_null=True)
@@ -418,6 +423,12 @@ class StudentReportView(APIView):
         average = round(total_score / subject_count) if subject_count else 0
         overall_grade = get_overall_grade(average, thresholds)
 
+        show_aggregate = level != "nursery_kg"
+        best_six = compute_best_six(
+            [{"name": s["subject"], "score": s["score"], "grade": s["grade"]} for s in subjects],
+            enabled=show_aggregate,
+        )
+
         # ── Attendance — single aggregate query ───────────────────────
         # School days only: weekends/holidays are ignored and excused days are
         # left out (neither attended nor absent) — see apps/attendance/services.py.
@@ -459,9 +470,13 @@ class StudentReportView(APIView):
             "position": position,
             "position_formatted": position_formatted,
             "subjects": subjects,
-            "total_score": round(total_score, 1),
+            "total_score": int(round(total_score)),
             "average_score": average,
             "overall_grade": overall_grade,
+            "show_aggregate": show_aggregate,
+            "raw_score_best_six": best_six["raw_score"],
+            "aggregate": best_six["aggregate"],
+            "best_six_subjects": best_six["best_six_subjects"],
             "subjects_passed": passed,
             "subjects_failed": failed,
             "out_of": out_of,

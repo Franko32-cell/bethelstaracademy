@@ -13,19 +13,24 @@ logger = logging.getLogger(__name__)
 # Grading systems
 # ---------------------------------------------------------------------------
 
-GRADE_THRESHOLDS_B79 = [
-    (90, "1",  "HIGHEST"),
-    (80, "2",  "HIGHER"),
-    (60, "3",  "HIGH"),
-    (55, "4",  "HIGH AVERAGE"),
-    (50, "5",  "AVERAGE"),
-    (45, "6",  "LOW AVERAGE"),
-    (40, "7",  "LOW"),
-    (35, "8",  "LOWER"),
-    (0,  "9",  "LOWEST"),
+# New scale used for Basic 1-6 and Basic 7-9 (numeric 1-9, so aggregate works)
+GRADE_THRESHOLDS_BASIC = [
+    (80, "1", "HIGHEST"),
+    (70, "2", "HIGHER"),
+    (60, "3", "HIGH"),
+    (50, "4", "HIGH AVERAGE"),
+    (40, "5", "AVERAGE"),
+    (30, "6", "LOW AVERAGE"),
+    (20, "7", "LOW"),
+    (10, "8", "LOWER"),
+    (0,  "9", "LOWEST"),
 ]
+# Old names kept so any other file importing them still works.
+GRADE_THRESHOLDS_B79 = GRADE_THRESHOLDS_BASIC
+GRADE_THRESHOLDS_B16 = GRADE_THRESHOLDS_BASIC
 
-GRADE_THRESHOLDS_B16 = [
+# Nursery / KG keeps its original letter scale.
+GRADE_THRESHOLDS_NURSERY = [
     (90, "A",  "EXCELLENT"),
     (80, "B",  "VERY GOOD"),
     (60, "C",  "GOOD"),
@@ -37,13 +42,15 @@ GRADE_THRESHOLDS_B16 = [
     (0,  "E5", "LOWEST"),
 ]
 
-INTERP_ROWS_B79 = [
-    ("90-100: 1 – HIGHEST",   "55-59: 4 – HIGH AVERAGE", "40-44: 7 – LOW"),
-    ("80-89: 2 – HIGHER",     "50-54: 5 – AVERAGE",      "35-39: 8 – LOWER"),
-    ("60-79: 3 – HIGH",       "45-49: 6 – LOW AVERAGE",  "0-34: 9 – LOWEST"),
+INTERP_ROWS_BASIC = [
+    ("80-100: 1 – HIGHEST", "50-59: 4 – HIGH AVERAGE", "20-29: 7 – LOW"),
+    ("70-79: 2 – HIGHER",   "40-49: 5 – AVERAGE",      "10-19: 8 – LOWER"),
+    ("60-69: 3 – HIGH",     "30-39: 6 – LOW AVERAGE",  "0-9: 9 – LOWEST"),
 ]
+INTERP_ROWS_B79 = INTERP_ROWS_BASIC
+INTERP_ROWS_B16 = INTERP_ROWS_BASIC
 
-INTERP_ROWS_B16 = [
+INTERP_ROWS_NURSERY = [
     ("90-100: A – EXCELLENT", "55-59: D – HIGH AVERAGE", "40-44: E3 – LOW"),
     ("80-89: B – VERY GOOD",  "50-54: E – AVERAGE",      "35-39: E4 – LOWER"),
     ("60-79: C – GOOD",       "45-49: E2 – BELOW AVG",   "0-34: E5 – LOWEST"),
@@ -231,9 +238,9 @@ def has_promotion_fields() -> bool:
 
 
 def get_thresholds(level: str) -> list:
-    if level in ("basic_1_6", "nursery_kg"):
-        return GRADE_THRESHOLDS_B16
-    return GRADE_THRESHOLDS_B79
+    if level == "nursery_kg":
+        return GRADE_THRESHOLDS_NURSERY
+    return GRADE_THRESHOLDS_BASIC
 
 
 def get_grade_and_remark(score: float, thresholds: list) -> tuple[str, str]:
@@ -248,7 +255,7 @@ def get_overall_grade(avg: float, thresholds: list) -> str:
 
 
 def get_interp_rows(level: str) -> list:
-    return INTERP_ROWS_B79 if level == "basic_7_9" else INTERP_ROWS_B16
+    return INTERP_ROWS_NURSERY if level == "nursery_kg" else INTERP_ROWS_BASIC
 
 
 # ---------------------------------------------------------------------------

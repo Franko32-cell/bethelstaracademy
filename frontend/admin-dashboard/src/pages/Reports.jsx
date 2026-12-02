@@ -72,19 +72,19 @@ const GRADE_COLORS = {
   E5: "bg-red-300 text-red-900",
 };
 
-const GRADE_SCALE_B79 = [
-  { range: "90-100", grade: "1", label: "HIGHEST" },
-  { range: "80-89", grade: "2", label: "HIGHER" },
-  { range: "60-79", grade: "3", label: "HIGH" },
-  { range: "55-59", grade: "4", label: "HIGH AVERAGE" },
-  { range: "50-54", grade: "5", label: "AVERAGE" },
-  { range: "45-49", grade: "6", label: "LOW AVERAGE" },
-  { range: "40-44", grade: "7", label: "LOW" },
-  { range: "35-39", grade: "8", label: "LOWER" },
-  { range: "0-34", grade: "9", label: "LOWEST" },
+const GRADE_SCALE_BASIC = [
+  { range: "80-100", grade: "1", label: "HIGHEST" },
+  { range: "70-79", grade: "2", label: "HIGHER" },
+  { range: "60-69", grade: "3", label: "HIGH" },
+  { range: "50-59", grade: "4", label: "HIGH AVERAGE" },
+  { range: "40-49", grade: "5", label: "AVERAGE" },
+  { range: "30-39", grade: "6", label: "LOW AVERAGE" },
+  { range: "20-29", grade: "7", label: "LOW" },
+  { range: "10-19", grade: "8", label: "LOWER" },
+  { range: "0-9", grade: "9", label: "LOWEST" },
 ];
 
-const GRADE_SCALE_B16 = [
+const GRADE_SCALE_NURSERY = [
   { range: "90-100", grade: "A", label: "EXCELLENT" },
   { range: "80-89", grade: "B", label: "VERY GOOD" },
   { range: "60-79", grade: "C", label: "GOOD" },
@@ -157,7 +157,6 @@ const getStudentName = (s) =>
   "Unknown";
 
 const fmt = (v) => (v == null ? "-" : Math.round(v));
-const fmtMark = (v) => (v == null ? "-" : Number.isInteger(Number(v)) ? Number(v) : Number(v).toFixed(1));
 
 const calcAttendancePct = (present, total) =>
   total ? Math.round((present / total) * 100) : 0;
@@ -492,7 +491,7 @@ const Reports = () => {
   // Derived values
   // -------------------------------------------------------------------------
   const level = report?.level || "basic_7_9";
-  const gradeScale = level === "basic_7_9" ? GRADE_SCALE_B79 : GRADE_SCALE_B16;
+  const gradeScale = level === "nursery_kg" ? GRADE_SCALE_NURSERY : GRADE_SCALE_BASIC;
 
   const subjectNames = useMemo(
     () => report?.subjects?.map((s) => s.subject) || [],
@@ -688,6 +687,14 @@ const Reports = () => {
             {/* ─ Header banner ─ */}
             <div className="bg-gradient-to-br from-slate-800 to-blue-900 p-6 text-white">
               <div className="flex items-start justify-between gap-4">
+                <img
+                  src="/logo.jpeg"
+                  alt="School logo"
+                  className="w-24 h-24 rounded-xl object-contain bg-white p-1 shadow-lg flex-shrink-0"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
                 <div className="flex-1 space-y-1">
                   <p className="text-[10px] font-bold text-blue-300 uppercase tracking-widest">
                     {level === "nursery_kg"
@@ -750,10 +757,11 @@ const Reports = () => {
             </div>
 
             {/* ─ Stats strip ─ */}
-            {/* FIX: overall class "Position" tile removed — now 3 tiles
-                instead of 4. Subject-level positions (POS. column in the
-                subject table below) are unaffected. */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 divide-x divide-slate-100 border-b border-slate-100">
+            <div
+              className={`grid grid-cols-2 ${
+                report.show_aggregate ? "sm:grid-cols-5" : "sm:grid-cols-3"
+              } divide-x divide-slate-100 border-b border-slate-100`}
+            >
               {[
                 {
                   label: "Total Marks",
@@ -774,6 +782,20 @@ const Reports = () => {
                       : "text-slate-700"
                   }`,
                 },
+                ...(report.show_aggregate
+                  ? [
+                      {
+                        label: "Best 6 Raw Score",
+                        value: fmt(report.raw_score_best_six),
+                        cls: "text-slate-700",
+                      },
+                      {
+                        label: "Aggregate",
+                        value: fmt(report.aggregate),
+                        cls: "text-blue-700",
+                      },
+                    ]
+                  : []),
               ].map((stat) => (
                 <div key={stat.label} className="p-4 text-center">
                   <div className={`text-2xl font-bold ${stat.cls}`}>
@@ -800,9 +822,6 @@ const Reports = () => {
                         <th className="px-3 py-2.5 text-center text-xs font-semibold tracking-wide">EXAM /100</th>
                       ) : (
                         <>
-                          <th className="px-3 py-2.5 text-center text-xs font-semibold tracking-wide">TEST 1 /20</th>
-                          <th className="px-3 py-2.5 text-center text-xs font-semibold tracking-wide">GROUP WORK /20</th>
-                          <th className="px-3 py-2.5 text-center text-xs font-semibold tracking-wide">TEST 2 /20</th>
                           <th className="px-3 py-2.5 text-center text-xs font-semibold tracking-wide">SBA /50</th>
                           <th className="px-3 py-2.5 text-center text-xs font-semibold tracking-wide">EXAM /50</th>
                         </>
@@ -839,16 +858,18 @@ const Reports = () => {
                         >
                           <td className="px-3 py-2.5 font-medium text-slate-700">
                             {sub.subject}
+                            {report.best_six_subjects?.includes(sub.subject) && (
+                              <span className="ml-1 text-amber-500" title="Counted in best six">
+                                ★
+                              </span>
+                            )}
                           </td>
                           {isExamOnly(level) ? (
-                            <td className="px-3 py-2.5 text-center font-mono text-slate-600">{fmtMark(sub.exam)}</td>
+                            <td className="px-3 py-2.5 text-center font-mono text-slate-600">{fmt(sub.exam)}</td>
                           ) : (
                             <>
-                              <td className="px-3 py-2.5 text-center font-mono text-slate-600">{fmtMark(sub.test1)}</td>
-                              <td className="px-3 py-2.5 text-center font-mono text-slate-600">{fmtMark(sub.group_work)}</td>
-                              <td className="px-3 py-2.5 text-center font-mono text-slate-600">{fmtMark(sub.test2)}</td>
-                              <td className="px-3 py-2.5 text-center font-mono text-slate-600">{metrics.sba.toFixed(1)}</td>
-                              <td className="px-3 py-2.5 text-center font-mono text-slate-600">{metrics.examScore.toFixed(1)}</td>
+                              <td className="px-3 py-2.5 text-center font-mono text-slate-600">{fmt(metrics.sba)}</td>
+                              <td className="px-3 py-2.5 text-center font-mono text-slate-600">{fmt(metrics.examScore)}</td>
                             </>
                           )}
                           <td className="px-3 py-2.5 text-center font-mono font-bold text-blue-700 bg-blue-50/50">
