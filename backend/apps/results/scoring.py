@@ -29,7 +29,11 @@ def result_level(result_or_school_class) -> str:
 
 
 def is_kg_level(level: str | None) -> bool:
-    """Nursery / KG classes: SBA and Exam are each marked out of 100."""
+    """
+    Nursery / KG classes (KG1, KG2, Nursery 1, Nursery 2): teachers enter two
+    raw marks, SBA out of 100 and Exam out of 100. The SBA mark is stored in the
+    existing `test1` column (no schema change); group_work/test2 are not used.
+    """
     if not level:
         return False
     return str(level).strip().lower() in {"nursery_kg", "nursery", "kg"}
@@ -53,6 +57,21 @@ def validate_components(level: str | None, values: dict | None) -> dict:
     """Validate numeric score components for the active class level."""
     values = values or {}
     errors: dict[str, str] = {}
+
+    if is_kg_level(level):
+        # SBA (stored in test1) and Exam are each out of 100.
+        for field, label in (("test1", "SBA"), ("exam", "Exam")):
+            raw = values.get(field)
+            if raw in (None, ""):
+                continue
+            try:
+                number = float(raw)
+            except (TypeError, ValueError):
+                errors[field] = f"{label} must be numeric."
+                continue
+            if number < 0 or number > 100:
+                errors[field] = f"{label} must be between 0 and 100."
+        return errors
 
     caps = {
         "test1": 20,
@@ -94,10 +113,12 @@ def result_scores(result) -> dict:
     sba_raw = round_half_up(test1 + group_work + test2, 1)
 
     if kg:
-        # SBA /100 and Exam /100, total = their average (so also /100).
-        sba = round_half_up((sba_raw / 60) * 100, 1) if sba_raw else 0.0
+        # SBA /100 (entered directly, stored in test1) and Exam /100.
+        # Total = their average, so it is also out of 100.
+        sba = round_half_up(test1, 1) if test1 else 0.0
+        sba_raw = sba
         exam_score = round_half_up(exam, 1) if exam else 0.0
-        if sba_raw:
+        if sba:
             total = round_half_up((sba + exam_score) / 2, 1)
         else:
             # Older KG records only have an exam mark (they were exam-only).

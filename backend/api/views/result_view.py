@@ -11,7 +11,8 @@ from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 
 from apps.results.models import Result
-from apps.results.scoring import result_scores
+from apps.results.scoring import result_scores, is_kg_level
+from apps.students.models import Student
 from api.serializers.result_serializer import ResultSerializer
 from .grades import get_grade_and_remark, get_thresholds, get_overall_grade
 
@@ -142,6 +143,14 @@ class ResultViewSet(ModelViewSet):
         "test1": 20,
         "group_work": 20,
         "test2": 20,
+        "exam": 100,
+    }
+
+    # Nursery/KG (KG1, KG2, Nursery 1, Nursery 2): two raw marks, each out of
+    # 100. The SBA mark is saved in the existing `test1` column (the API also
+    # accepts it under the name "sba"); group_work/test2 are not used.
+    KG_COMPONENT_MAX = {
+        "test1": 100,
         "exam": 100,
     }
 
@@ -301,6 +310,7 @@ class ResultViewSet(ModelViewSet):
         # the same student).
         combos: set = set()
         current_class_cache: dict = {}
+        kg_cache: dict = {}  # student id -> True if student is in a Nursery/KG class
 
         for record in records:
             missing = [k for k in ("student", "subject", "term") if k not in record]
@@ -322,6 +332,15 @@ class ResultViewSet(ModelViewSet):
                     year=year,
                 ).first()
 
+                sid = record["student"]
+                if sid not in kg_cache:
+                    st = Student.objects.select_related("school_class").filter(id=sid).first()
+                    kg_cache[sid] = bool(
+                        st and st.school_class and is_kg_level(getattr(st.school_class, "level", None))
+                    )
+                is_kg = kg_cache[sid]
+                caps = self.KG_COMPONENT_MAX if is_kg else self.COMPONENT_MAX
+
                 if "school_class" in record:
                     school_class_id = record.get("school_class")
                 elif existing is not None:
@@ -336,8 +355,10 @@ class ResultViewSet(ModelViewSet):
                 # previously-saved values for components the teacher hasn't
                 # entered yet.
                 component_errors = []
-                for field, max_value in self.COMPONENT_MAX.items():
+                for field, max_value in caps.items():
                     val = record.get(field)
+                    if is_kg and field == "test1" and (val is None or val == ""):
+                        val = record.get("sba")  # KG entry forms may send "sba"
                     if val is not None and val != "":
                         try:
                             val = float(val)
@@ -354,6 +375,11 @@ class ResultViewSet(ModelViewSet):
                         defaults[field] = getattr(existing, field)
                     else:
                         defaults[field] = 0.0
+
+                if is_kg:
+                    # Not used for Nursery/KG: keep whatever is stored (0 for new rows).
+                    for unused in ("group_work", "test2"):
+                        defaults[unused] = getattr(existing, unused) if existing else 0.0
 
                 if component_errors:
                     errors.append({"record": record, "error": "; ".join(component_errors)})
