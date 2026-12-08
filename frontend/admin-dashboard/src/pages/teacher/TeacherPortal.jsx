@@ -217,7 +217,8 @@ const TeacherPortal = () => {
               selectedTerm,
               selectedSubject,
               selectedYear,
-              teacherData.students
+              teacherData.students,
+              teacherData.selectedClassLevel
             );
           }}
           onCancel={() => setShowSubmitConfirm(false)}

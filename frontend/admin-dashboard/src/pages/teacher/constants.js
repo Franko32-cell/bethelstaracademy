@@ -31,17 +31,20 @@ export const GRADE_REMARK = {
   "E5": { label: "LOWEST",        color: "#991b1b", bg: "bg-red-300     text-red-900"     },
 };
 
+// Basic 1 to JHS: numeric 1-9 scale.
 export const GRADE_SCALE_B79 = [
-  { range: "90–100", grade: "1", label: "HIGHEST"      },
-  { range: "80–89",  grade: "2", label: "HIGHER"       },
-  { range: "60–79",  grade: "3", label: "HIGH"         },
-  { range: "55–59",  grade: "4", label: "HIGH AVERAGE" },
-  { range: "45–49",  grade: "5", label: "AVERAGE"      },
-  { range: "40–44",  grade: "6", label: "LOW AVERAGE"  },
-  { range: "35–39",  grade: "8", label: "LOWER"        },
-  { range: "0–34",   grade: "9", label: "LOWEST"       },
+  { range: "80–100", grade: "1", label: "HIGHEST"      },
+  { range: "70–79",  grade: "2", label: "HIGHER"       },
+  { range: "60–69",  grade: "3", label: "HIGH"         },
+  { range: "50–59",  grade: "4", label: "HIGH AVERAGE" },
+  { range: "40–49",  grade: "5", label: "AVERAGE"      },
+  { range: "30–39",  grade: "6", label: "LOW AVERAGE"  },
+  { range: "20–29",  grade: "7", label: "LOW"          },
+  { range: "10–19",  grade: "8", label: "LOWER"        },
+  { range: "0–9",    grade: "9", label: "LOWEST"       },
 ];
 
+// Nursery / KG keep the letter scale.
 export const GRADE_SCALE_B16 = [
   { range: "90–100", grade: "A",  label: "EXCELLENT"     },
   { range: "80–89",  grade: "B",  label: "VERY GOOD"     },
@@ -53,6 +56,10 @@ export const GRADE_SCALE_B16 = [
   { range: "35–39",  grade: "E4", label: "LOWER"         },
   { range: "0–34",   grade: "E5", label: "LOWEST"        },
 ];
+
+// Pick the right grade scale for a class level (Nursery/KG = letters, others = 1-9).
+export const gradeScaleFor = (level) =>
+  level === "nursery_kg" ? GRADE_SCALE_B16 : GRADE_SCALE_B79;
 
 export const CONDUCT_OPTIONS = ["Excellent", "Very Good", "Good", "Fair", "Poor"];
 

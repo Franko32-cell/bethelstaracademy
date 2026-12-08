@@ -4,21 +4,23 @@
 // Each function is independently testable.
 
 import { CHAR_SCORE_GRADES, GRADE_REMARK } from "./constants";
-import { scoreResult } from "../../utils/sbaScoring";
+import { scoreResult, isKgLevel } from "../../utils/sbaScoring";
 
 export const computeTotal = (values, level) => scoreResult(values, level).total;
 
+// Basic 1 to JHS: numeric 1-9 scale.
 const THRESHOLDS_B79 = [
-  [90, "1"], [80, "2"], [60, "3"], [55, "4"],
-  [50, "5"], [45, "6"], [40, "7"], [35, "8"], [0, "9"],
+  [80, "1"], [70, "2"], [60, "3"], [50, "4"],
+  [40, "5"], [30, "6"], [20, "7"], [10, "8"], [0, "9"],
 ];
+// Nursery / KG keep the letter scale.
 const THRESHOLDS_B16 = [
   [90, "A"], [80, "B"], [60, "C"], [55, "D"],
   [50, "E"], [45, "E2"], [40, "E3"], [35, "E4"], [0, "E5"],
 ];
 
 export const gradeFromTotal = (total, level = "basic_7_9") => {
-  const thresholds = level === "basic_1_6" || level === "nursery_kg" ? THRESHOLDS_B16 : THRESHOLDS_B79;
+  const thresholds = isKgLevel(level) ? THRESHOLDS_B16 : THRESHOLDS_B79;
   for (const [min, grade] of thresholds) {
     if (total >= min) return grade;
   }

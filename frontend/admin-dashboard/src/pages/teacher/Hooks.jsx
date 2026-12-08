@@ -9,7 +9,7 @@ import { mkDefaultCharState } from "./Helpers";
 import { todayStr } from "./constants";
 import { checkSchoolDay } from "../../services/schoolCalendarService";
 import { apiError } from "../../utils/apiError";
-import { emptyResult, SBA_COMPONENTS } from "../../utils/sbaScoring";
+import { emptyResult, isKgLevel, KG_COMPONENTS, SBA_COMPONENTS } from "../../utils/sbaScoring";
 
 // ── useTeacherData ────────────────────────────────────────────────────────
 // Loads classes, subjects, and students. Resets derived state on class change.
@@ -301,20 +301,34 @@ export function useResults() {
   }, []);
 
   const submitAll = useCallback(
-    async (classId, term, subjectId, year, students) => {
+    async (classId, term, subjectId, year, students, level) => {
+      // Nursery 1-2 and KG 1-2 enter only SBA /100 (saved in `test1`) and Exam /100.
+      const components = isKgLevel(level) ? KG_COMPONENTS : SBA_COMPONENTS;
       const records = Object.entries(scores)
-        .filter(([, v]) => SBA_COMPONENTS.some(({ key }) => v[key] !== ""))
+        .filter(([, v]) => components.some(({ key }) => v[key] !== "" && v[key] != null))
         .map(([sid, v]) => ({
           student:      sid,
           subject:      subjectId,
           school_class: classId,
           term,
           year,
-          ...Object.fromEntries(SBA_COMPONENTS.map(({ key }) => [key, parseFloat(v[key]) || 0])),
+          ...Object.fromEntries(components.map(({ key }) => [key, parseFloat(v[key]) || 0])),
         }));
 
       if (!records.length) {
         setError("No scores entered.");
+        return false;
+      }
+
+      const outOfRange = records.some((rec) =>
+        components.some(({ key, max }) => rec[key] < 0 || rec[key] > max)
+      );
+      if (outOfRange) {
+        setError(
+          isKgLevel(level)
+            ? "SBA and Exam marks must each be between 0 and 100."
+            : "A mark is outside its allowed range. Check the scores and try again."
+        );
         return false;
       }
 
