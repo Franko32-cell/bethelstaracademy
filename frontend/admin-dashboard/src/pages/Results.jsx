@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import API from "../services/api";
-import { emptyResult, isExamOnly, SBA_COMPONENTS, scoreResult } from "../utils/sbaScoring";
+import { emptyResult, isKgLevel, KG_COMPONENTS, SBA_COMPONENTS, scoreResult } from "../utils/sbaScoring";
 
 /* ─────────────────────────────────────────────
    Constants
@@ -39,15 +39,15 @@ const GRADE_REMARK = {
 };
 
 const GRADE_SCALE_B79 = [
-  { range: "90–100", grade: "1",  remark: "HIGHEST"    },
-  { range: "80–89",  grade: "2",  remark: "HIGHER"     },
-  { range: "60–79",  grade: "3",  remark: "HIGH"       },
-  { range: "55–59",  grade: "4",  remark: "HIGH AVG"   },
-  { range: "50–54",  grade: "5",  remark: "AVERAGE"    },
-  { range: "45–49",  grade: "6",  remark: "LOW AVG"    },
-  { range: "40–44",  grade: "7",  remark: "LOW"        },
-  { range: "35–39",  grade: "8",  remark: "LOWER"      },
-  { range: "0–34",   grade: "9",  remark: "LOWEST"     },
+  { range: "80–100", grade: "1",  remark: "HIGHEST"      },
+  { range: "70–79",  grade: "2",  remark: "HIGHER"       },
+  { range: "60–69",  grade: "3",  remark: "HIGH"         },
+  { range: "50–59",  grade: "4",  remark: "HIGH AVERAGE" },
+  { range: "40–49",  grade: "5",  remark: "AVERAGE"      },
+  { range: "30–39",  grade: "6",  remark: "LOW AVERAGE"  },
+  { range: "20–29",  grade: "7",  remark: "LOW"          },
+  { range: "10–19",  grade: "8",  remark: "LOWER"        },
+  { range: "0–9",    grade: "9",  remark: "LOWEST"       },
 ];
 const GRADE_SCALE_B16 = [
   { range: "90–100", grade: "A",  remark: "EXCELLENT"  },
@@ -65,18 +65,20 @@ const GRADE_SCALE_B16 = [
    Pure helpers (stable, no hooks)
 ───────────────────────────────────────────── */
 const computeGrade = (score, level = "basic_7_9") => {
-  if (level === "basic_7_9") {
-    if (score >= 90) return "1"; if (score >= 80) return "2";
-    if (score >= 60) return "3"; if (score >= 55) return "4";
-    if (score >= 50) return "5"; if (score >= 45) return "6";
-    if (score >= 40) return "7"; if (score >= 35) return "8";
-    return "9";
+  // Nursery / KG keep the letter scale.
+  if (isKgLevel(level)) {
+    if (score >= 90) return "A";  if (score >= 80) return "B";
+    if (score >= 60) return "C";  if (score >= 55) return "D";
+    if (score >= 50) return "E"; if (score >= 45) return "E2";
+    if (score >= 40) return "E3"; if (score >= 35) return "E4";
+    return "E5";
   }
-  if (score >= 90) return "A";  if (score >= 80) return "B";
-  if (score >= 60) return "C";  if (score >= 55) return "D";
-  if (score >= 50) return "E"; if (score >= 45) return "E2";
-  if (score >= 40) return "E3"; if (score >= 35) return "E4";
-  return "E5";
+  // Basic 1 to JHS: numeric 1-9 scale.
+  if (score >= 80) return "1"; if (score >= 70) return "2";
+  if (score >= 60) return "3"; if (score >= 50) return "4";
+  if (score >= 40) return "5"; if (score >= 30) return "6";
+  if (score >= 20) return "7"; if (score >= 10) return "8";
+  return "9";
 };
 
 const getStudentName = (s) =>
@@ -819,6 +821,8 @@ const Results = () => {
   const [selectedYear,    setSelectedYear]    = useState(String(CURRENT_YEAR));
   const [selectedSubject, setSelectedSubject] = useState("");
   const [classLevel,      setClassLevel]      = useState("basic_7_9");
+  // Nursery 1-2 and KG 1-2: only SBA /100 and Exam /100 are entered.
+  const isKg = isKgLevel(classLevel);
 
   /*
    * ── Unified per-student state map ──────────────────────────────────────
@@ -1052,20 +1056,19 @@ const Results = () => {
           test2: st.test2 ?? "",
           exam: st.exam ?? "",
         };
-        const hasValue = Object.values(cur).some(value => value !== "");
+        const hasValue = (isKg ? [cur.test1, cur.exam] : Object.values(cur)).some(value => value !== "");
         if (!hasValue) return null;
-        const components = isExamOnly(classLevel)
-          ? { test1: 0, group_work: 0, test2: 0, exam: parseFloat(cur.exam) || 0 }
+        // Nursery/KG: SBA /100 goes in `test1`, Exam /100 in `exam`.
+        const components = isKg
+          ? { test1: parseFloat(cur.test1) || 0, exam: parseFloat(cur.exam) || 0 }
           : Object.fromEntries(
               SBA_COMPONENTS.map(({ key }) => [
                 key,
                 parseFloat(cur[key]) || 0,
               ])
             );
-        const invalid = SBA_COMPONENTS.some(({ key, max }) =>
-          key === "exam" || !isExamOnly(classLevel)
-            ? components[key] < 0 || components[key] > max
-            : false
+        const invalid = (isKg ? KG_COMPONENTS : SBA_COMPONENTS).some(({ key, max }) =>
+          components[key] < 0 || components[key] > max
         );
         if (invalid) {
           toast(`${getStudentName(s)} has a mark outside its allowed range.`, "error");
@@ -1111,7 +1114,7 @@ const Results = () => {
     } finally {
       setSaving(false);
     }
-  }, [selectedClass, selectedTerm, selectedSubject, selectedYear, classLevel, students, studentState, loadExistingScores]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedClass, selectedTerm, selectedSubject, selectedYear, classLevel, isKg, students, studentState, loadExistingScores]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── Derived state (memoized) ── */
   const {
@@ -1139,7 +1142,7 @@ const Results = () => {
       dirtyCount,
       filledCount,
       savedCount,
-      gradeScale:           classLevel === "basic_7_9" ? GRADE_SCALE_B79 : GRADE_SCALE_B16,
+      gradeScale:           isKgLevel(classLevel) ? GRADE_SCALE_B16 : GRADE_SCALE_B79,
       selectedClassName:    classes.find(c  => String(c.id) === String(selectedClass))?.name   || "",
       selectedSubjectName:  subjects.find(s => String(s.id) === String(selectedSubject))?.name || "",
       selectedTermLabel:    TERMS.find(t => t.value === selectedTerm)?.label || "",
@@ -1327,8 +1330,12 @@ const Results = () => {
 
                 {/* Scoring guide */}
                 <div className="res-score-guide" aria-label="Score breakdown guide">
-                  {(isExamOnly(classLevel)
-                    ? [{ label: "Exam", color: "#16a34a", detail: "Exam is the total /100" }]
+                  {(isKg
+                    ? [
+                        { label: "SBA", color: "#3b82f6", detail: "Marked out of 100" },
+                        { label: "Exam", color: "#16a34a", detail: "Marked out of 100" },
+                        { label: "Total", color: "#7c3aed", detail: "(SBA + Exam) ÷ 2 = total /100" },
+                      ]
                     : [
                         { label: "SBA", color: "#3b82f6", detail: "(Test 1 + Group Work + Test 2) /60 × 50" },
                         { label: "Exam", color: "#16a34a", detail: "Exam /100 × 50" },
@@ -1352,7 +1359,7 @@ const Results = () => {
                     <table className="res-table" aria-label="Loading students…"><tbody>
                       {[...Array(5)].map((_, i) => (
                         <tr key={i} className="res-skeleton-row">
-                          {[...Array(isExamOnly(classLevel) ? 7 : 10)].map((__, j) => (
+                          {[...Array(isKg ? 8 : 10)].map((__, j) => (
                             <td key={j}><div className="res-skeleton" style={{ width: j === 1 ? "120px" : "60px" }} /></td>
                           ))}
                         </tr>
@@ -1367,17 +1374,18 @@ const Results = () => {
                   </div>
                 ) : (
                   <div className="res-table-card">
-                    <table className="res-table" aria-label="Student results" style={{ minWidth: isExamOnly(classLevel) ? "900px" : "1220px" }}>
+                    <table className="res-table" aria-label="Student results" style={{ minWidth: isKg ? "900px" : "1220px" }}>
                       <thead>
                         <tr>
                           <th>#</th>
                           <th style={{ textAlign: "left" }}>Student</th>
-                          {!isExamOnly(classLevel) && SBA_COMPONENTS.slice(0, 3).map(({ key, label, max }) => (
+                          {!isKg && SBA_COMPONENTS.slice(0, 3).map(({ key, label, max }) => (
                             <th key={key}>{label}<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/{max}</span></th>
                           ))}
-                          {!isExamOnly(classLevel) && <th>SBA<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/50</span></th>}
+                          {isKg && <th>SBA<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/100</span></th>}
+                          {!isKg && <th>SBA<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/50</span></th>}
                           <th>EXAM<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/100</span></th>
-                          {!isExamOnly(classLevel) && <th>EXAM SCORE<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/50</span></th>}
+                          {!isKg && <th>EXAM SCORE<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/50</span></th>}
                           <th>TOTAL<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/100</span></th>
                           <th>GRADE</th>
                           <th>REMARK</th>
@@ -1390,8 +1398,8 @@ const Results = () => {
                           const name = getStudentName(student);
                           const hue  = avatarHue(student.id);
 
-                          const componentKeys = isExamOnly(classLevel)
-                            ? ["exam"]
+                          const componentKeys = isKg
+                            ? ["test1", "exam"]
                             : SBA_COMPONENTS.map(({ key }) => key);
                           const rowDirty = componentKeys.some((key) =>
                             String(st[key] ?? "") !== String(st[
@@ -1427,7 +1435,7 @@ const Results = () => {
                                 </div>
                               </td>
 
-                              {!isExamOnly(classLevel) && SBA_COMPONENTS.slice(0, 3).map(({ key, label, max }) => (
+                              {!isKg && SBA_COMPONENTS.slice(0, 3).map(({ key, label, max }) => (
                                 <td key={key}>
                                   <input
                                     type="number" min="0" max={max} step="0.1"
@@ -1443,7 +1451,23 @@ const Results = () => {
                                   />
                                 </td>
                               ))}
-                              {!isExamOnly(classLevel) && (
+                              {isKg && (
+                                <td>
+                                  <input
+                                    type="number" min="0" max="100" step="0.1"
+                                    aria-label={`SBA score for ${name}`}
+                                    value={st.test1 ?? ""}
+                                    onChange={(event) => {
+                                      const value = event.target.value;
+                                      if (value === "" || (Number(value) >= 0 && Number(value) <= 100)) {
+                                        updateComponent(student.id, "test1", value);
+                                      }
+                                    }}
+                                    style={{ width: "76px", padding: "7px 8px", border: "1px solid var(--line)", borderRadius: "7px", textAlign: "center", fontFamily: "'JetBrains Mono',monospace" }}
+                                  />
+                                </td>
+                              )}
+                              {!isKg && (
                                 <td><span className="res-score-breakdown">{hasFill ? `${metrics.sba.toFixed(1)} / 50` : "—"}</span></td>
                               )}
                               <td>
@@ -1460,7 +1484,7 @@ const Results = () => {
                                   style={{ width: "76px", padding: "7px 8px", border: "1px solid var(--line)", borderRadius: "7px", textAlign: "center", fontFamily: "'JetBrains Mono',monospace" }}
                                 />
                               </td>
-                              {!isExamOnly(classLevel) && (
+                              {!isKg && (
                                 <td><span className="res-score-breakdown">{hasFill ? `${metrics.examScore.toFixed(1)} / 50` : "—"}</span></td>
                               )}
 
@@ -1620,8 +1644,8 @@ const Results = () => {
                                   <thead>
                                     <tr>
                                       <th style={{ textAlign: "left" }}>Subject</th>
-                                      {isExamOnly(classLevel) ? (
-                                        <th>Exam /100</th>
+                                      {isKg ? (
+                                        <><th>SBA /100</th><th>Exam /100</th></>
                                       ) : (
                                         <>
                                           <th>Test 1</th><th>Group Work</th><th>Test 2</th>
@@ -1638,8 +1662,8 @@ const Results = () => {
                                       return (
                                         <tr key={sub.subject_id}>
                                           <td>{sub.subject_name}</td>
-                                          {isExamOnly(classLevel) ? (
-                                            <td>{sub.exam ?? "—"}</td>
+                                          {isKg ? (
+                                            <><td>{sub.test1 ?? "—"}</td><td>{sub.exam ?? "—"}</td></>
                                           ) : (
                                             <>
                                               <td>{sub.test1 ?? "—"}</td>
