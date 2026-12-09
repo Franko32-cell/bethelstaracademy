@@ -4,12 +4,14 @@ import API from "../services/api";
 const LEVEL_CHOICES = [
   { value: "basic_7_9",  label: "Basic 7-9"  },
   { value: "basic_1_6",  label: "Basic 1-6"  },
-  { value: "nursery_kg", label: "Nursery/KG" },
+  { value: "kg",         label: "Kindergarten" },
+  { value: "nursery_kg", label: "Creche/Nursery" },
 ];
 
 const LEVEL_BADGE = {
   basic_7_9:  "bg-blue-100   text-blue-800",
   basic_1_6:  "bg-green-100  text-green-800",
+  kg:         "bg-orange-100 text-orange-800",
   nursery_kg: "bg-purple-100 text-purple-800",
 };
 
