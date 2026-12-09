@@ -58,12 +58,14 @@ INTERP_ROWS_NURSERY = [
 
 SCHOOL_NAMES = {
     "nursery_kg": "BETHEL STAR ACADEMY",
+    "kg":         "BETHEL STAR ACADEMY",
     "basic_1_6":  "BETHEL STAR ACADEMY",
     "basic_7_9":  "BETHEL STAR ACADEMY",
 }
 
 SCHOOL_MOTTOS = {
     "nursery_kg": "POWER KNOWLEDGE WISDOM",
+    "kg":         "POWER KNOWLEDGE WISDOM",
     "basic_1_6":  "POWER KNOWLEDGE WISDOM",
     "basic_7_9":  "POWER KNOWLEDGE WISDOM",
 }

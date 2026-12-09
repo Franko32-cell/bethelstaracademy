@@ -2,7 +2,8 @@ from django.db import models
 
 
 LEVEL_CHOICES = [
-    ("nursery_kg", "Nursery/KG"),
+    ("nursery_kg", "Creche/Nursery"),
+    ("kg",         "Kindergarten"),
     ("basic_1_6",  "Basic 1-6"),
     ("basic_7_9",  "Basic 7-9"),
 ]

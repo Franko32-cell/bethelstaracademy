@@ -22,6 +22,7 @@ const PRESCHOOL_NAME_RE = /nursery|cr[e\u00e8]che/i;
 
 export const effectiveLevel = (level, className = "") => {
   const name = String(className || "").trim();
+  if (String(level || "").toLowerCase() === "kg") return "kg"; // explicit Kindergarten level
   if (name) {
     if (KG_NAME_RE.test(name)) return "kg";
     if (PRESCHOOL_NAME_RE.test(name)) return "nursery_kg";

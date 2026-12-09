@@ -51,6 +51,8 @@ _PRESCHOOL_LEVELS = {"nursery_kg", "kg", "nursery", "creche"}
 def effective_level(level: str | None, class_name: str | None = None) -> str:
     """Level used for scoring/grading: 'kg', 'nursery_kg', or the class's own level."""
     name = (class_name or "").strip()
+    if str(level or "").strip().lower() == "kg":
+        return "kg"  # class level set explicitly to Kindergarten
     if name:
         if _KG_NAME_RE.search(name):
             return "kg"
