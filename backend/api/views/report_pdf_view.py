@@ -69,7 +69,7 @@ from rest_framework.views import APIView
 
 from apps.students.models import Student
 from apps.results.models import Result, Report
-from apps.results.scoring import is_exam_only, result_scores
+from apps.results.scoring import is_exam_only, result_scores, effective_level, is_preschool_level
 from apps.attendance.models import Attendance
 from apps.attendance.services import attendance_counts
 
@@ -324,8 +324,6 @@ def generate_student_report_pdf(student_id, term, year):
     report, has_promo = _fetch_report(student, term, year)
 
     level = getattr(student.school_class, "level", "basic_7_9") if student.school_class else "basic_7_9"
-    thresholds = get_thresholds(level)
-    show_position = level != "nursery_kg"
     school_name = SCHOOL_NAMES.get(level, "BETHEL STAR ACADEMY")
     school_motto = SCHOOL_MOTTOS.get(level, "POWER KNOWLEDGE WISDOM")
     interp_rows = get_interp_rows(level)
@@ -362,6 +360,15 @@ def generate_student_report_pdf(student_id, term, year):
         term_school_class.name if term_school_class
         else (student.school_class.name if student.school_class else "-")
     )
+
+    # Class type for scoring/grading: the class NAME separates KG1/KG2 (SBA +
+    # Exam) from Creche/Nursery (Exam only) — see apps/results/scoring.py.
+    level = effective_level(getattr(student.school_class, "level", None), class_name)
+    thresholds = get_thresholds(level)
+    show_position = not is_preschool_level(level)
+    school_name = SCHOOL_NAMES.get(level, "BETHEL STAR ACADEMY")
+    school_motto = SCHOOL_MOTTOS.get(level, "POWER KNOWLEDGE WISDOM")
+    interp_rows = get_interp_rows(level)
 
     # ── Subjects ─────────────────────────────────────────────────
     subjects = []
@@ -840,7 +847,7 @@ def build_pdf(
     show_subject_position = show_position or any(sub.get("position") is not None for sub in subjects)
     exam_only = is_exam_only(level)
     # SBA and Exam columns are out of 100 for Nursery/KG, out of 50 for other classes.
-    sba_max = 100 if level == "nursery_kg" else 50
+    sba_max = 100 if level == "kg" else 50
 
     def head(text):
         return _fpara(text, "Helvetica-Bold", 7.5, WHITE, TA_CENTER, leading=9)

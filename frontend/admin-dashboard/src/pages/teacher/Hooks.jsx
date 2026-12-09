@@ -9,7 +9,7 @@ import { mkDefaultCharState } from "./Helpers";
 import { todayStr } from "./constants";
 import { checkSchoolDay } from "../../services/schoolCalendarService";
 import { apiError } from "../../utils/apiError";
-import { emptyResult, isKgLevel, KG_COMPONENTS, SBA_COMPONENTS } from "../../utils/sbaScoring";
+import { componentsFor, effectiveLevel, emptyResult, isExamOnly, isKgLevel } from "../../utils/sbaScoring";
 
 // ── useTeacherData ────────────────────────────────────────────────────────
 // Loads classes, subjects, and students. Resets derived state on class change.
@@ -63,7 +63,7 @@ export function useTeacherData(initialClassId = "", initialClassName = "") {
       setSelectedClass(classId);
       const found = allClasses.find((c) => String(c.id) === String(classId));
       setSelectedClassName(found?.name ?? "");
-      setSelectedClassLevel(found?.level ?? "basic_7_9");
+      setSelectedClassLevel(effectiveLevel(found?.level ?? "basic_7_9", found?.name));
       setStudents([]);
     },
     []
@@ -302,8 +302,8 @@ export function useResults() {
 
   const submitAll = useCallback(
     async (classId, term, subjectId, year, students, level) => {
-      // Nursery 1-2 and KG 1-2 enter only SBA /100 (saved in `test1`) and Exam /100.
-      const components = isKgLevel(level) ? KG_COMPONENTS : SBA_COMPONENTS;
+      // KG 1-2: SBA /100 (saved in `test1`) + Exam /100. Creche / Nursery: Exam /100 only.
+      const components = componentsFor(level);
       const records = Object.entries(scores)
         .filter(([, v]) => components.some(({ key }) => v[key] !== "" && v[key] != null))
         .map(([sid, v]) => ({
@@ -325,7 +325,9 @@ export function useResults() {
       );
       if (outOfRange) {
         setError(
-          isKgLevel(level)
+          isExamOnly(level)
+            ? "The exam mark must be between 0 and 100."
+            : isKgLevel(level)
             ? "SBA and Exam marks must each be between 0 and 100."
             : "A mark is outside its allowed range. Check the scores and try again."
         );

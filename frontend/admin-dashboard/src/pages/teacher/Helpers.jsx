@@ -4,7 +4,7 @@
 // Each function is independently testable.
 
 import { CHAR_SCORE_GRADES, GRADE_REMARK } from "./constants";
-import { scoreResult, isKgLevel } from "../../utils/sbaScoring";
+import { scoreResult, isPreschoolLevel } from "../../utils/sbaScoring";
 
 export const computeTotal = (values, level) => scoreResult(values, level).total;
 
@@ -20,7 +20,7 @@ const THRESHOLDS_B16 = [
 ];
 
 export const gradeFromTotal = (total, level = "basic_7_9") => {
-  const thresholds = isKgLevel(level) ? THRESHOLDS_B16 : THRESHOLDS_B79;
+  const thresholds = isPreschoolLevel(level) ? THRESHOLDS_B16 : THRESHOLDS_B79;
   for (const [min, grade] of thresholds) {
     if (total >= min) return grade;
   }

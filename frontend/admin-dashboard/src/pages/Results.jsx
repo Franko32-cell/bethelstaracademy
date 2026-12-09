@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import API from "../services/api";
-import { emptyResult, isKgLevel, KG_COMPONENTS, SBA_COMPONENTS, scoreResult } from "../utils/sbaScoring";
+import { componentsFor, effectiveLevel, emptyResult, isExamOnly, isKgLevel, isPreschoolLevel, SBA_COMPONENTS, scoreResult } from "../utils/sbaScoring";
 
 /* ─────────────────────────────────────────────
    Constants
@@ -65,8 +65,8 @@ const GRADE_SCALE_B16 = [
    Pure helpers (stable, no hooks)
 ───────────────────────────────────────────── */
 const computeGrade = (score, level = "basic_7_9") => {
-  // Nursery / KG keep the letter scale.
-  if (isKgLevel(level)) {
+  // Creche / Nursery / KG keep the letter scale.
+  if (isPreschoolLevel(level)) {
     if (score >= 90) return "A";  if (score >= 80) return "B";
     if (score >= 60) return "C";  if (score >= 55) return "D";
     if (score >= 50) return "E"; if (score >= 45) return "E2";
@@ -822,7 +822,8 @@ const Results = () => {
   const [selectedSubject, setSelectedSubject] = useState("");
   const [classLevel,      setClassLevel]      = useState("basic_7_9");
   // Nursery 1-2 and KG 1-2: only SBA /100 and Exam /100 are entered.
-  const isKg = isKgLevel(classLevel);
+  const isKg = isKgLevel(classLevel);          // Kindergarten: SBA /100 + Exam /100
+  const isExam = isExamOnly(classLevel);      // Creche / Nursery: Exam /100 only
 
   /*
    * ── Unified per-student state map ──────────────────────────────────────
@@ -976,7 +977,7 @@ const Results = () => {
     setSummary([]);
     setExpandedStudent(null);
     const found = classes.find(c => String(c.id) === String(id));
-    setClassLevel(found?.level || "basic_7_9");
+    setClassLevel(effectiveLevel(found?.level || "basic_7_9", found?.name));
     // studentState reset is handled by the filter-change useEffect
   }, [classes]);
 
@@ -1056,10 +1057,12 @@ const Results = () => {
           test2: st.test2 ?? "",
           exam: st.exam ?? "",
         };
-        const hasValue = (isKg ? [cur.test1, cur.exam] : Object.values(cur)).some(value => value !== "");
+        const hasValue = (isExam ? [cur.exam] : isKg ? [cur.test1, cur.exam] : Object.values(cur)).some(value => value !== "");
         if (!hasValue) return null;
         // Nursery/KG: SBA /100 goes in `test1`, Exam /100 in `exam`.
-        const components = isKg
+        const components = isExam
+          ? { exam: parseFloat(cur.exam) || 0 }
+          : isKg
           ? { test1: parseFloat(cur.test1) || 0, exam: parseFloat(cur.exam) || 0 }
           : Object.fromEntries(
               SBA_COMPONENTS.map(({ key }) => [
@@ -1067,7 +1070,7 @@ const Results = () => {
                 parseFloat(cur[key]) || 0,
               ])
             );
-        const invalid = (isKg ? KG_COMPONENTS : SBA_COMPONENTS).some(({ key, max }) =>
+        const invalid = componentsFor(classLevel).some(({ key, max }) =>
           components[key] < 0 || components[key] > max
         );
         if (invalid) {
@@ -1114,7 +1117,7 @@ const Results = () => {
     } finally {
       setSaving(false);
     }
-  }, [selectedClass, selectedTerm, selectedSubject, selectedYear, classLevel, isKg, students, studentState, loadExistingScores]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedClass, selectedTerm, selectedSubject, selectedYear, classLevel, isKg, isExam, students, studentState, loadExistingScores]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── Derived state (memoized) ── */
   const {
@@ -1142,7 +1145,7 @@ const Results = () => {
       dirtyCount,
       filledCount,
       savedCount,
-      gradeScale:           isKgLevel(classLevel) ? GRADE_SCALE_B16 : GRADE_SCALE_B79,
+      gradeScale:           isPreschoolLevel(classLevel) ? GRADE_SCALE_B16 : GRADE_SCALE_B79,
       selectedClassName:    classes.find(c  => String(c.id) === String(selectedClass))?.name   || "",
       selectedSubjectName:  subjects.find(s => String(s.id) === String(selectedSubject))?.name || "",
       selectedTermLabel:    TERMS.find(t => t.value === selectedTerm)?.label || "",
@@ -1330,7 +1333,12 @@ const Results = () => {
 
                 {/* Scoring guide */}
                 <div className="res-score-guide" aria-label="Score breakdown guide">
-                  {(isKg
+                  {(isExam
+                    ? [
+                        { label: "Exam", color: "#16a34a", detail: "Marked out of 100" },
+                        { label: "Total", color: "#7c3aed", detail: "Total = Exam mark /100" },
+                      ]
+                    : isKg
                     ? [
                         { label: "SBA", color: "#3b82f6", detail: "Marked out of 100" },
                         { label: "Exam", color: "#16a34a", detail: "Marked out of 100" },
@@ -1374,18 +1382,18 @@ const Results = () => {
                   </div>
                 ) : (
                   <div className="res-table-card">
-                    <table className="res-table" aria-label="Student results" style={{ minWidth: isKg ? "900px" : "1220px" }}>
+                    <table className="res-table" aria-label="Student results" style={{ minWidth: isExam ? "720px" : isKg ? "900px" : "1220px" }}>
                       <thead>
                         <tr>
                           <th>#</th>
                           <th style={{ textAlign: "left" }}>Student</th>
-                          {!isKg && SBA_COMPONENTS.slice(0, 3).map(({ key, label, max }) => (
+                          {!isKg && !isExam && SBA_COMPONENTS.slice(0, 3).map(({ key, label, max }) => (
                             <th key={key}>{label}<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/{max}</span></th>
                           ))}
                           {isKg && <th>SBA<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/100</span></th>}
-                          {!isKg && <th>SBA<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/50</span></th>}
+                          {!isKg && !isExam && <th>SBA<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/50</span></th>}
                           <th>EXAM<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/100</span></th>
-                          {!isKg && <th>EXAM SCORE<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/50</span></th>}
+                          {!isKg && !isExam && <th>EXAM SCORE<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/50</span></th>}
                           <th>TOTAL<br /><span style={{ fontWeight: 400, fontSize: "10px", opacity: .5 }}>/100</span></th>
                           <th>GRADE</th>
                           <th>REMARK</th>
@@ -1398,7 +1406,9 @@ const Results = () => {
                           const name = getStudentName(student);
                           const hue  = avatarHue(student.id);
 
-                          const componentKeys = isKg
+                          const componentKeys = isExam
+                            ? ["exam"]
+                            : isKg
                             ? ["test1", "exam"]
                             : SBA_COMPONENTS.map(({ key }) => key);
                           const rowDirty = componentKeys.some((key) =>
@@ -1435,7 +1445,7 @@ const Results = () => {
                                 </div>
                               </td>
 
-                              {!isKg && SBA_COMPONENTS.slice(0, 3).map(({ key, label, max }) => (
+                              {!isKg && !isExam && SBA_COMPONENTS.slice(0, 3).map(({ key, label, max }) => (
                                 <td key={key}>
                                   <input
                                     type="number" min="0" max={max} step="0.1"
@@ -1467,7 +1477,7 @@ const Results = () => {
                                   />
                                 </td>
                               )}
-                              {!isKg && (
+                              {!isKg && !isExam && (
                                 <td><span className="res-score-breakdown">{hasFill ? `${metrics.sba.toFixed(1)} / 50` : "—"}</span></td>
                               )}
                               <td>
@@ -1484,7 +1494,7 @@ const Results = () => {
                                   style={{ width: "76px", padding: "7px 8px", border: "1px solid var(--line)", borderRadius: "7px", textAlign: "center", fontFamily: "'JetBrains Mono',monospace" }}
                                 />
                               </td>
-                              {!isKg && (
+                              {!isKg && !isExam && (
                                 <td><span className="res-score-breakdown">{hasFill ? `${metrics.examScore.toFixed(1)} / 50` : "—"}</span></td>
                               )}
 
@@ -1644,7 +1654,9 @@ const Results = () => {
                                   <thead>
                                     <tr>
                                       <th style={{ textAlign: "left" }}>Subject</th>
-                                      {isKg ? (
+                                      {isExam ? (
+                                        <th>Exam /100</th>
+                                      ) : isKg ? (
                                         <><th>SBA /100</th><th>Exam /100</th></>
                                       ) : (
                                         <>
@@ -1662,7 +1674,9 @@ const Results = () => {
                                       return (
                                         <tr key={sub.subject_id}>
                                           <td>{sub.subject_name}</td>
-                                          {isKg ? (
+                                          {isExam ? (
+                                            <td>{sub.exam ?? "—"}</td>
+                                          ) : isKg ? (
                                             <><td>{sub.test1 ?? "—"}</td><td>{sub.exam ?? "—"}</td></>
                                           ) : (
                                             <>

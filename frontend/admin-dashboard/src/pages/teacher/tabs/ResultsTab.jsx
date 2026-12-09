@@ -1,6 +1,6 @@
 import React from "react";
 import { gradeFromTotal } from "../Helpers";
-import { isKgLevel, KG_COMPONENTS, SBA_COMPONENTS, scoreResult } from "../../../utils/sbaScoring";
+import { componentsFor, isExamOnly, isKgLevel, scoreResult } from "../../../utils/sbaScoring";
 
 const AVATAR_COLORS = [
   "bg-blue-100 text-blue-700",
@@ -28,8 +28,9 @@ const ResultsTab = ({
   onSubmit = () => {},
 }) => {
   const savedCount = Object.keys(existingIds).length;
-  // Nursery 1-2 and KG 1-2 enter only SBA /100 and Exam /100.
+  // Kindergarten 1-2: SBA /100 + Exam /100. Creche / Nursery 1-2: Exam /100 only.
   const isKg = isKgLevel(selectedClassLevel);
+  const isExam = isExamOnly(selectedClassLevel);
 
   if (!selectedSubject) {
     return (
@@ -77,7 +78,9 @@ const ResultsTab = ({
       {/* ── Score legend cards ── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          ...(isKg
+          ...(isExam
+            ? [{ label: "Exam", max: "/ 100", color: "bg-slate-50 border-slate-200 text-slate-700" }]
+            : isKg
             ? [
                 { label: "SBA", max: "/ 100", color: "bg-slate-50 border-slate-200 text-slate-700" },
                 { label: "Exam", max: "/ 100", color: "bg-slate-50 border-slate-200 text-slate-700" },
@@ -110,7 +113,9 @@ const ResultsTab = ({
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-100">
                   <th className="py-3 px-4 text-left text-[10.5px] font-bold uppercase tracking-widest text-slate-400">Student</th>
-                  {(isKg
+                  {(isExam
+                    ? [{ key: "exam", label: "Exam /100" }]
+                    : isKg
                     ? [{ key: "test1", label: "SBA /100" }, { key: "exam", label: "Exam /100" }]
                     : [
                         { key: "test1", label: "Test 1 /20" },
@@ -130,7 +135,7 @@ const ResultsTab = ({
               <tbody>
                 {students.map((s, index) => {
                   const sc = scores?.[s.id] ?? {};
-                  const activeComponents = isKg ? KG_COMPONENTS : SBA_COMPONENTS;
+                  const activeComponents = componentsFor(selectedClassLevel);
                   const rowFilled = activeComponents.some(({ key }) => sc[key] !== "");
                   const saved = Boolean(existingIds[s.id]);
                   const metrics = scoreResult(sc, selectedClassLevel);
@@ -164,7 +169,7 @@ const ResultsTab = ({
                       </td>
 
                       {/* Scores */}
-                      {activeComponents.slice(0, isKg ? 2 : 3).map(({ key, label, max }) => (
+                      {activeComponents.slice(0, isExam ? 1 : isKg ? 2 : 3).map(({ key, label, max }) => (
                         <td key={key} className="py-3.5 px-2 text-center">
                           <input
                             type="number"
@@ -183,7 +188,7 @@ const ResultsTab = ({
                           />
                         </td>
                       ))}
-                      {!isKg && (
+                      {!isKg && !isExam && (
                         <>
                           <td className="py-3.5 px-4 text-center font-mono text-slate-600">{rowFilled ? metrics.sba.toFixed(1) : "—"}</td>
                           <td className="py-3.5 px-2 text-center">

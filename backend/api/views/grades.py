@@ -237,8 +237,11 @@ def has_promotion_fields() -> bool:
 # ---------------------------------------------------------------------------
 
 
+_PRESCHOOL_LEVELS = ("nursery_kg", "kg", "nursery", "creche")
+
+
 def get_thresholds(level: str) -> list:
-    if level == "nursery_kg":
+    if level in _PRESCHOOL_LEVELS:
         return GRADE_THRESHOLDS_NURSERY
     return GRADE_THRESHOLDS_BASIC
 
@@ -255,7 +258,7 @@ def get_overall_grade(avg: float, thresholds: list) -> str:
 
 
 def get_interp_rows(level: str) -> list:
-    return INTERP_ROWS_NURSERY if level == "nursery_kg" else INTERP_ROWS_BASIC
+    return INTERP_ROWS_NURSERY if level in _PRESCHOOL_LEVELS else INTERP_ROWS_BASIC
 
 
 # ---------------------------------------------------------------------------

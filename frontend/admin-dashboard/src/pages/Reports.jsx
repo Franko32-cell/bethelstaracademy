@@ -34,7 +34,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import API from "../services/api";
 import WhatsAppSendButton from "../components/WhatsAppSendButton";
-import { isExamOnly, scoreResult } from "../utils/sbaScoring";
+import { isExamOnly, isPreschoolLevel, scoreResult } from "../utils/sbaScoring";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -489,9 +489,9 @@ const Reports = () => {
   // Derived values
   // -------------------------------------------------------------------------
   const level = report?.level || "basic_7_9";
-  const gradeScale = level === "nursery_kg" ? GRADE_SCALE_NURSERY : GRADE_SCALE_BASIC;
+  const gradeScale = isPreschoolLevel(level) ? GRADE_SCALE_NURSERY : GRADE_SCALE_BASIC;
   // SBA and Exam columns are out of 100 for Nursery/KG, 50 for other classes.
-  const scoreMaxLabel = level === "nursery_kg" ? 100 : 50;
+  const scoreMaxLabel = level === "kg" ? 100 : 50;
 
   const subjectNames = useMemo(
     () => report?.subjects?.map((s) => s.subject) || [],
@@ -698,7 +698,7 @@ const Reports = () => {
                 />
                 <div className="flex-1 min-w-0">
                   <p className="text-xs italic text-amber-300">
-                    {level === "nursery_kg"
+                    {isPreschoolLevel(level)
                       ? "Global Leaders"
                       : "Power · Knowledge · Wisdom"}
                   </p>

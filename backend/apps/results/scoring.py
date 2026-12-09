@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from decimal import Decimal, ROUND_HALF_UP
 
 
@@ -19,33 +20,65 @@ def result_level(result_or_school_class) -> str:
         school_class = getattr(result_or_school_class.student, "school_class", None)
 
     if school_class is not None:
-        return getattr(school_class, "level", "basic_7_9") or "basic_7_9"
+        return effective_level(
+            getattr(school_class, "level", None), getattr(school_class, "name", None)
+        )
 
     level = getattr(result_or_school_class, "level", None)
     if level:
-        return level
+        return effective_level(level, getattr(result_or_school_class, "name", None))
 
     return "basic_7_9"
 
 
+# ---------------------------------------------------------------------------
+# Class types for the pre-school years
+#
+# All pre-school classes share the database level "nursery_kg", so the class
+# NAME decides which entry form / scoring rule applies:
+#   * Kindergarten 1 / 2 (names containing "kindergarten" or starting "KG")
+#       -> effective level "kg":         SBA /100 + Exam /100, total = average
+#   * Creche, Nursery 1 / 2 (names containing "creche" or "nursery")
+#       -> effective level "nursery_kg": Exam /100 only, total = exam
+# Every other class keeps its own level (basic_1_6, basic_7_9, ...).
+# ---------------------------------------------------------------------------
+
+_KG_NAME_RE = re.compile(r"kindergarten|\bkg", re.IGNORECASE)
+_PRESCHOOL_NAME_RE = re.compile(r"nursery|cr[eè]che", re.IGNORECASE)
+_PRESCHOOL_LEVELS = {"nursery_kg", "kg", "nursery", "creche"}
+
+
+def effective_level(level: str | None, class_name: str | None = None) -> str:
+    """Level used for scoring/grading: 'kg', 'nursery_kg', or the class's own level."""
+    name = (class_name or "").strip()
+    if name:
+        if _KG_NAME_RE.search(name):
+            return "kg"
+        if _PRESCHOOL_NAME_RE.search(name):
+            return "nursery_kg"
+    raw = str(level or "basic_7_9").strip().lower()
+    if raw == "kg":
+        return "kg"
+    if raw in _PRESCHOOL_LEVELS:
+        return "nursery_kg"
+    return level or "basic_7_9"
+
+
 def is_kg_level(level: str | None) -> bool:
-    """
-    Nursery / KG classes (KG1, KG2, Nursery 1, Nursery 2): teachers enter two
-    raw marks, SBA out of 100 and Exam out of 100. The SBA mark is stored in the
-    existing `test1` column (no schema change); group_work/test2 are not used.
-    """
-    if not level:
-        return False
-    return str(level).strip().lower() in {"nursery_kg", "nursery", "kg"}
+    """Kindergarten 1/2: SBA /100 (stored in `test1`) and Exam /100."""
+    return str(level or "").strip().lower() == "kg"
+
+
+def is_preschool_level(level: str | None) -> bool:
+    """Creche, Nursery and KG: letter grades, no positions, no aggregate."""
+    return str(level or "").strip().lower() in _PRESCHOOL_LEVELS
 
 
 def is_exam_only(level: str | None) -> bool:
-    """
-    No class is exam-only any more: Nursery/KG now also record SBA components
-    (SBA /100 + Exam /100 = Total /100). The function is kept so existing
-    callers keep working.
-    """
-    return False
+    """Creche / Nursery 1 / Nursery 2: only an Exam mark /100 is entered."""
+    if not level:
+        return False
+    return str(level).strip().lower() in {"nursery_kg", "nursery", "creche"}
 
 
 def score_max(level: str | None) -> int:
@@ -57,6 +90,18 @@ def validate_components(level: str | None, values: dict | None) -> dict:
     """Validate numeric score components for the active class level."""
     values = values or {}
     errors: dict[str, str] = {}
+
+    if is_exam_only(level):
+        exam = values.get("exam")
+        if exam not in (None, ""):
+            try:
+                number = float(exam)
+            except (TypeError, ValueError):
+                errors["exam"] = "Exam mark must be numeric."
+            else:
+                if number < 0 or number > 100:
+                    errors["exam"] = "Exam mark must be between 0 and 100."
+        return errors
 
     if is_kg_level(level):
         # SBA (stored in test1) and Exam are each out of 100.
@@ -105,6 +150,7 @@ def result_scores(result) -> dict:
     """Return total and component scores for the active SBA-based schema."""
     level = result_level(result)
     kg = is_kg_level(level)
+    exam_only = is_exam_only(level)
     test1 = float(getattr(result, "test1", 0) or 0)
     group_work = float(getattr(result, "group_work", 0) or 0)
     test2 = float(getattr(result, "test2", 0) or 0)
@@ -128,10 +174,10 @@ def result_scores(result) -> dict:
     else:
         sba = round_half_up((sba_raw / 60) * 50, 1) if sba_raw else 0.0
         exam_score = round_half_up((exam / 100) * 50, 1) if exam else 0.0
-        total = round_half_up(sba + exam_score, 1)
+        total = round_half_up(exam, 1) if exam_only else round_half_up(sba + exam_score, 1)
 
     return {
-        "exam_only": False,
+        "exam_only": exam_only,
         "sba_raw": sba_raw,
         "sba": sba,
         "exam_score": exam_score,

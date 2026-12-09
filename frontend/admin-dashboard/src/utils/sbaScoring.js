@@ -5,26 +5,50 @@ export const SBA_COMPONENTS = [
   { key: "exam", label: "Exam", max: 100 },
 ];
 
-// Nursery/KG (KG1, KG2, Nursery 1, Nursery 2) enter just two raw marks: SBA /100
-// and Exam /100. The SBA mark is stored in the existing `test1` field.
+// Kindergarten 1/2 enter two raw marks: SBA /100 and Exam /100 (SBA is stored in
+// the existing `test1` field). Creche, Nursery 1 and Nursery 2 enter only an
+// Exam mark /100.
 export const KG_COMPONENTS = [
   { key: "test1", label: "SBA", max: 100 },
   { key: "exam", label: "Exam", max: 100 },
 ];
 
-export const isKgLevel = (level) =>
-  ["nursery_kg", "nursery", "kg"].includes(String(level || "").toLowerCase());
+export const EXAM_ONLY_COMPONENTS = [{ key: "exam", label: "Exam", max: 100 }];
 
-// No class is exam-only any more: Nursery/KG also record SBA components
-// (SBA /100 + Exam /100 = Total /100). Kept so existing imports keep working.
-export const isExamOnly = () => false;
+// All pre-school classes share the level "nursery_kg", so the class NAME decides
+// the entry form. Mirrors effective_level() in the backend scoring.py.
+const KG_NAME_RE = /kindergarten|\bkg/i;
+const PRESCHOOL_NAME_RE = /nursery|cr[e\u00e8]che/i;
+
+export const effectiveLevel = (level, className = "") => {
+  const name = String(className || "").trim();
+  if (name) {
+    if (KG_NAME_RE.test(name)) return "kg";
+    if (PRESCHOOL_NAME_RE.test(name)) return "nursery_kg";
+  }
+  const raw = String(level || "basic_7_9").toLowerCase();
+  if (raw === "kg") return "kg";
+  if (["nursery_kg", "nursery", "creche"].includes(raw)) return "nursery_kg";
+  return level || "basic_7_9";
+};
+
+export const isKgLevel = (level) => String(level || "").toLowerCase() === "kg";
+
+export const isExamOnly = (level) =>
+  ["nursery_kg", "nursery", "creche"].includes(String(level || "").toLowerCase());
+
+export const isPreschoolLevel = (level) => isKgLevel(level) || isExamOnly(level);
 
 // Maximum shown for the SBA and Exam columns: 100 for KG, 50 for everyone else.
 export const scoreMax = (level) => (isKgLevel(level) ? 100 : 50);
 
-// Which input boxes a results-entry form should show for a class level.
+// Which input boxes a results-entry form should show for a class.
 export const componentsFor = (level) =>
-  isKgLevel(level) ? KG_COMPONENTS : SBA_COMPONENTS;
+  isKgLevel(level)
+    ? KG_COMPONENTS
+    : isExamOnly(level)
+    ? EXAM_ONLY_COMPONENTS
+    : SBA_COMPONENTS;
 
 export const roundHalfUp = (value, digits = 1) => {
   const factor = 10 ** digits;
@@ -37,6 +61,11 @@ export const scoreResult = (values = {}, level = "basic_7_9") => {
   const test2 = Number(values.test2) || 0;
   const exam = Number(values.exam) || 0;
   const sbaRaw = roundHalfUp(test1 + groupWork + test2);
+
+  if (isExamOnly(level)) {
+    const examScore = roundHalfUp(exam);
+    return { examOnly: true, sbaRaw: 0, sba: 0, examScore, total: examScore };
+  }
 
   if (isKgLevel(level)) {
     const sba = test1 ? roundHalfUp(test1) : 0;

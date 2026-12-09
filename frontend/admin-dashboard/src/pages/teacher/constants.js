@@ -59,7 +59,7 @@ export const GRADE_SCALE_B16 = [
 
 // Pick the right grade scale for a class level (Nursery/KG = letters, others = 1-9).
 export const gradeScaleFor = (level) =>
-  level === "nursery_kg" ? GRADE_SCALE_B16 : GRADE_SCALE_B79;
+  ["nursery_kg", "kg", "nursery", "creche"].includes(level) ? GRADE_SCALE_B16 : GRADE_SCALE_B79;
 
 export const CONDUCT_OPTIONS = ["Excellent", "Very Good", "Good", "Fair", "Poor"];
 

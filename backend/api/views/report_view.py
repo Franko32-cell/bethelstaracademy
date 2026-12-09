@@ -29,7 +29,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.results.models import Result, Report
-from apps.results.scoring import result_scores
+from apps.results.scoring import result_scores, effective_level, is_preschool_level
 from apps.students.models import Student
 from apps.attendance.models import Attendance
 from apps.attendance.services import attendance_counts
@@ -299,6 +299,13 @@ class StudentReportView(APIView):
             else (student.school_class.name if student.school_class else None)
         )
 
+        # Class type for scoring/grading. All pre-school classes share the DB
+        # level "nursery_kg", so the class NAME separates KG1/KG2 (SBA + Exam)
+        # from Creche/Nursery (Exam only) — see apps/results/scoring.py.
+        level = effective_level(getattr(student.school_class, "level", None), school_class_name)
+        thresholds = get_thresholds(level)
+        show_position = not is_preschool_level(level)
+
         class_results = []
         valid_student_ids: set[int] = set()
         position = None
@@ -423,7 +430,7 @@ class StudentReportView(APIView):
         average = round(total_score / subject_count) if subject_count else 0
         overall_grade = get_overall_grade(average, thresholds)
 
-        show_aggregate = level != "nursery_kg"
+        show_aggregate = not is_preschool_level(level)
         best_six = compute_best_six(
             [{"name": s["subject"], "score": s["score"], "grade": s["grade"]} for s in subjects],
             enabled=show_aggregate,

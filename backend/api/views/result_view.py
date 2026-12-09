@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 
 from apps.results.models import Result
-from apps.results.scoring import result_scores, is_kg_level
+from apps.results.scoring import result_scores, is_kg_level, effective_level
 from apps.students.models import Student
 from api.serializers.result_serializer import ResultSerializer
 from .grades import get_grade_and_remark, get_thresholds, get_overall_grade
@@ -336,7 +336,9 @@ class ResultViewSet(ModelViewSet):
                 if sid not in kg_cache:
                     st = Student.objects.select_related("school_class").filter(id=sid).first()
                     kg_cache[sid] = bool(
-                        st and st.school_class and is_kg_level(getattr(st.school_class, "level", None))
+                        st and st.school_class and is_kg_level(effective_level(
+                            getattr(st.school_class, "level", None), getattr(st.school_class, "name", None)
+                        ))
                     )
                 is_kg = kg_cache[sid]
                 caps = self.KG_COMPONENT_MAX if is_kg else self.COMPONENT_MAX
@@ -475,7 +477,13 @@ class ResultViewSet(ModelViewSet):
 
         for r in results:
             sid        = r.student.id
-            level      = getattr(r.student.school_class, "level", "basic_7_9") if r.student.school_class else "basic_7_9"
+            level      = (
+                effective_level(
+                    getattr(r.student.school_class, "level", None),
+                    getattr(r.student.school_class, "name", None),
+                )
+                if r.student.school_class else "basic_7_9"
+            )
             thresholds = get_thresholds(level)
             # FIX: recompute from components instead of trusting r.score,
             # which has been found to be stale/out-of-sync for some rows

@@ -5,7 +5,7 @@ import {
   saveRemarks,
   fetchClasses,
 } from "../Teacherportalservice";
-import { isExamOnly, scoreResult } from "../../../utils/sbaScoring";
+import { isExamOnly, isKgLevel, scoreResult } from "../../../utils/sbaScoring";
 
 const EMPTY_REMARKS = {
   conduct: "",
@@ -34,6 +34,9 @@ const ReportsTab = ({
   selectedYear = "",
   selectedClassLevel = "basic_7_9",
 }) => {
+  // Creche / Nursery: Exam /100 only. Kindergarten: SBA /100 + Exam /100.
+  const examOnly = isExamOnly(selectedClassLevel);
+  const kg = isKgLevel(selectedClassLevel);
   const [selectedStudentId, setSelectedStudentId] = useState("");
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -301,8 +304,13 @@ const ReportsTab = ({
                     <thead>
                       <tr className="bg-slate-50 text-slate-500">
                         <th className="px-4 py-3">Subject</th>
-                        {isExamOnly(selectedClassLevel) ? (
+                        {examOnly ? (
                           <th className="px-4 py-3">Exam /100</th>
+                        ) : kg ? (
+                          <>
+                            <th className="px-4 py-3">SBA /100</th>
+                            <th className="px-4 py-3">Exam /100</th>
+                          </>
                         ) : (
                           <>
                             <th className="px-4 py-3">Test 1</th>
@@ -323,8 +331,13 @@ const ReportsTab = ({
                         return (
                         <tr key={subject.subject} className="border-t border-slate-100">
                           <td className="px-4 py-3 text-slate-700">{subject.subject}</td>
-                          {isExamOnly(selectedClassLevel) ? (
+                          {examOnly ? (
                             <td className="px-4 py-3 text-slate-700">{subject.exam ?? "—"}</td>
+                          ) : kg ? (
+                            <>
+                              <td className="px-4 py-3 text-slate-700">{subject.test1 ?? "—"}</td>
+                              <td className="px-4 py-3 text-slate-700">{subject.exam ?? "—"}</td>
+                            </>
                           ) : (
                             <>
                               <td className="px-4 py-3 text-slate-700">{subject.test1 ?? "—"}</td>
