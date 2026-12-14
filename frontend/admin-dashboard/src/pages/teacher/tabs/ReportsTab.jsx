@@ -6,6 +6,9 @@ import {
   fetchClasses,
 } from "../Teacherportalservice";
 import { isExamOnly, isKgLevel, scoreResult } from "../../../utils/sbaScoring";
+import {
+  appendPhrase, ATTITUDE_GROUPS, INTEREST_GROUPS, TEACHER_REMARK_GROUPS,
+} from "../../../utils/remarkOptions";
 
 const EMPTY_REMARKS = {
   conduct: "",
@@ -18,6 +21,25 @@ const EMPTY_REMARKS = {
   promotion_status: "",
   next_class: "",
 };
+
+const CONDUCT_OPTIONS = ["Excellent", "Very Good", "Good", "Fair", "Poor"];
+
+// Dropdown that adds a ready-made phrase to a text field (typing still works).
+const PhrasePicker = ({ groups, onPick, placeholder }) => (
+  <select
+    value=""
+    onChange={(e) => { if (e.target.value) onPick(e.target.value); }}
+    aria-label={placeholder}
+    className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+  >
+    <option value="">{placeholder}</option>
+    {groups.map((g) => (
+      <optgroup key={g.group} label={g.group}>
+        {g.options.map((o) => <option key={o} value={o}>{o}</option>)}
+      </optgroup>
+    ))}
+  </select>
+);
 
 const PROMOTION_OPTIONS = [
   { value: "", label: "—" },
@@ -371,12 +393,17 @@ const ReportsTab = ({
                   <div className="space-y-4">
                     <label className="block text-sm text-slate-700">
                       <span className="mb-1.5 block font-medium">Conduct</span>
-                      <textarea
+                      <select
                         value={remarks.conduct}
                         onChange={(e) => handleRemarkChange("conduct", e.target.value)}
-                        rows={3}
                         className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
-                      />
+                      >
+                        <option value="">— Select —</option>
+                        {remarks.conduct && !CONDUCT_OPTIONS.includes(remarks.conduct) && (
+                          <option value={remarks.conduct}>{remarks.conduct}</option>
+                        )}
+                        {CONDUCT_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+                      </select>
                     </label>
                     <label className="block text-sm text-slate-700">
                       <span className="mb-1.5 block font-medium">Interest</span>
@@ -385,6 +412,11 @@ const ReportsTab = ({
                         onChange={(e) => handleRemarkChange("interest", e.target.value)}
                         rows={3}
                         className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+                      />
+                      <PhrasePicker
+                        groups={INTEREST_GROUPS}
+                        placeholder="＋ Add an interest…"
+                        onPick={(p) => handleRemarkChange("interest", appendPhrase(remarks.interest, p))}
                       />
                     </label>
                     <label className="block text-sm text-slate-700">
@@ -395,6 +427,11 @@ const ReportsTab = ({
                         rows={3}
                         className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
                       />
+                      <PhrasePicker
+                        groups={ATTITUDE_GROUPS}
+                        placeholder="＋ Add an attitude comment…"
+                        onPick={(p) => handleRemarkChange("attitude", appendPhrase(remarks.attitude, p))}
+                      />
                     </label>
                     <label className="block text-sm text-slate-700">
                       <span className="mb-1.5 block font-medium">Class teacher remark</span>
@@ -403,6 +440,11 @@ const ReportsTab = ({
                         onChange={(e) => handleRemarkChange("teacher_remark", e.target.value)}
                         rows={4}
                         className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+                      />
+                      <PhrasePicker
+                        groups={TEACHER_REMARK_GROUPS}
+                        placeholder="＋ Add a ready-made remark…"
+                        onPick={(p) => handleRemarkChange("teacher_remark", appendPhrase(remarks.teacher_remark, p))}
                       />
                     </label>
                     <label className="block text-sm text-slate-700">

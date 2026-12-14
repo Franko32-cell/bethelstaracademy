@@ -699,6 +699,11 @@ def _page_decor(canvas, doc):
     canvas.restoreState()
 
 
+SCHOOL_MOTTO_DISPLAY = "Power, Knowledge and Wisdom"
+SCHOOL_ADDRESS = "P.O. Box 105, Darkuman"
+SCHOOL_EMAIL = "bethelstaracademy@gmail.com"
+
+
 def build_pdf(
     student, class_name, subjects, average, overall_grade, total_score, out_of,
     present_days, total_days, att_percent, report, term, year, level,
@@ -744,10 +749,12 @@ def build_pdf(
 
     term_label = TERM_LABELS.get(term, term)
     school_center = [
-        _fpara(escape(school_motto), "Helvetica-Oblique", 8, STAR, TA_CENTER),
-        Spacer(1, 1.5 * mm),
         _fpara(escape(school_name), "Times-Bold", 22, WHITE, TA_CENTER, leading=25),
-        Spacer(1, 2 * mm),
+        Spacer(1, 1 * mm),
+        _fpara(f"Motto: {escape(SCHOOL_MOTTO_DISPLAY)}", "Helvetica-Oblique", 9, STAR, TA_CENTER),
+        Spacer(1, 1 * mm),
+        _fpara(f"{escape(SCHOOL_ADDRESS)} &nbsp;|&nbsp; Email: {escape(SCHOOL_EMAIL)}", "Helvetica", 8, WHITE, TA_CENTER),
+        Spacer(1, 1.2 * mm),
         _fpara("Terminal Report Card", "Helvetica-Bold", 10.5, STAR, TA_CENTER),
         _fpara(f"{term_label}, {year}", "Helvetica", 8.5, colors.HexColor("#bfdbfe"), TA_CENTER),
     ]

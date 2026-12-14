@@ -35,6 +35,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import API from "../services/api";
 import WhatsAppSendButton from "../components/WhatsAppSendButton";
 import { isExamOnly, isPreschoolLevel, scoreResult } from "../utils/sbaScoring";
+import {
+  appendPhrase, ATTITUDE_GROUPS, INTEREST_GROUPS, TEACHER_REMARK_GROUPS,
+} from "../utils/remarkOptions";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -97,6 +100,23 @@ const GRADE_SCALE_NURSERY = [
 ];
 
 const CONDUCT_OPTIONS = ["Excellent", "Very Good", "Good", "Fair", "Poor"];
+
+/* Dropdown that adds a ready-made phrase to a text field (typing still works). */
+const PhrasePicker = ({ groups, onPick, placeholder, className }) => (
+  <select
+    value=""
+    onChange={(e) => { if (e.target.value) onPick(e.target.value); }}
+    className={className}
+    aria-label={placeholder}
+  >
+    <option value="">{placeholder}</option>
+    {groups.map((g) => (
+      <optgroup key={g.group} label={g.group}>
+        {g.options.map((o) => <option key={o} value={o}>{o}</option>)}
+      </optgroup>
+    ))}
+  </select>
+);
 
 const PROMOTION_OPTIONS = [
   {
@@ -993,12 +1013,21 @@ const Reports = () => {
                     className={selectCls}
                   >
                     <option value="">— Select Subject —</option>
+                    {remarks.interest && !subjectNames.includes(remarks.interest) && (
+                      <option value={remarks.interest}>{remarks.interest}</option>
+                    )}
                     {subjectNames.map((name) => (
                       <option key={name} value={name}>
                         {name}
                       </option>
                     ))}
                   </select>
+                  <PhrasePicker
+                    groups={INTEREST_GROUPS}
+                    placeholder="＋ Add an interest…"
+                    className={`${selectCls} mt-2`}
+                    onPick={(p) => setRemark("interest", appendPhrase(remarks.interest, p, " "))}
+                  />
                 </div>
 
                 {/* Teacher remark */}
@@ -1011,6 +1040,12 @@ const Reports = () => {
                     placeholder="Describe the student's attitude…"
                     className={`${selectCls} resize-none`}
                   />
+                  <PhrasePicker
+                    groups={ATTITUDE_GROUPS}
+                    placeholder="＋ Add an attitude comment…"
+                    className={`${selectCls} mt-2`}
+                    onPick={(p) => setRemark("attitude", appendPhrase(remarks.attitude, p))}
+                  />
                 </div>
                 <div>
                   <FormLabel>Class Teacher Remark</FormLabel>
@@ -1022,6 +1057,12 @@ const Reports = () => {
                     rows={3}
                     placeholder="Write a remark for this student…"
                     className={`${selectCls} resize-none`}
+                  />
+                  <PhrasePicker
+                    groups={TEACHER_REMARK_GROUPS}
+                    placeholder="＋ Add a ready-made remark…"
+                    className={`${selectCls} mt-2`}
+                    onPick={(p) => setRemark("teacher_remark", appendPhrase(remarks.teacher_remark, p))}
                   />
                 </div>
                 <div>
