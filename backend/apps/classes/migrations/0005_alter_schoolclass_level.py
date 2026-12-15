@@ -4,7 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('classes', '0004_alter_schoolclass_id'),
+        ('classes', '0004_report_promotion'),
     ]
 
     operations = [
