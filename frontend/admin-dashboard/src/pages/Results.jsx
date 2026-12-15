@@ -39,15 +39,15 @@ const GRADE_REMARK = {
 };
 
 const GRADE_SCALE_B79 = [
-  { range: "80–100", grade: "1",  remark: "HIGHEST"      },
-  { range: "70–79",  grade: "2",  remark: "HIGHER"       },
-  { range: "60–69",  grade: "3",  remark: "HIGH"         },
-  { range: "50–59",  grade: "4",  remark: "HIGH AVERAGE" },
-  { range: "40–49",  grade: "5",  remark: "AVERAGE"      },
-  { range: "30–39",  grade: "6",  remark: "LOW AVERAGE"  },
-  { range: "20–29",  grade: "7",  remark: "LOW"          },
-  { range: "10–19",  grade: "8",  remark: "LOWER"        },
-  { range: "0–9",    grade: "9",  remark: "LOWEST"       },
+  { range: "90–100", grade: "1",  remark: "HIGHEST"      },
+  { range: "80–89",  grade: "2",  remark: "HIGHER"       },
+  { range: "70–79",  grade: "3",  remark: "HIGH"         },
+  { range: "60–69",  grade: "4",  remark: "HIGH AVERAGE" },
+  { range: "55–59",  grade: "5",  remark: "AVERAGE"      },
+  { range: "50–54",  grade: "6",  remark: "LOW AVERAGE"  },
+  { range: "40–49",  grade: "7",  remark: "LOW"          },
+  { range: "35–39",  grade: "8",  remark: "LOWER"        },
+  { range: "0–34",   grade: "9",  remark: "LOWEST"       },
 ];
 const GRADE_SCALE_B16 = [
   { range: "90–100", grade: "A",  remark: "EXCELLENT"  },

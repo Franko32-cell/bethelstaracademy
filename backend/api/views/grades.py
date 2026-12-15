@@ -13,16 +13,16 @@ logger = logging.getLogger(__name__)
 # Grading systems
 # ---------------------------------------------------------------------------
 
-# New scale used for Basic 1-6 and Basic 7-9 (numeric 1-9, so aggregate works)
+# Numeric 1-9 scale used for Basic 1-6 and Basic 7-9.
 GRADE_THRESHOLDS_BASIC = [
-    (80, "1", "HIGHEST"),
-    (70, "2", "HIGHER"),
-    (60, "3", "HIGH"),
-    (50, "4", "HIGH AVERAGE"),
-    (40, "5", "AVERAGE"),
-    (30, "6", "LOW AVERAGE"),
-    (20, "7", "LOW"),
-    (10, "8", "LOWER"),
+    (90, "1", "HIGHEST"),
+    (80, "2", "HIGHER"),
+    (70, "3", "HIGH"),
+    (60, "4", "HIGH AVERAGE"),
+    (55, "5", "AVERAGE"),
+    (50, "6", "LOW AVERAGE"),
+    (40, "7", "LOW"),
+    (35, "8", "LOWER"),
     (0,  "9", "LOWEST"),
 ]
 # Old names kept so any other file importing them still works.
@@ -43,9 +43,9 @@ GRADE_THRESHOLDS_NURSERY = [
 ]
 
 INTERP_ROWS_BASIC = [
-    ("80-100: 1 – HIGHEST", "50-59: 4 – HIGH AVERAGE", "20-29: 7 – LOW"),
-    ("70-79: 2 – HIGHER",   "40-49: 5 – AVERAGE",      "10-19: 8 – LOWER"),
-    ("60-69: 3 – HIGH",     "30-39: 6 – LOW AVERAGE",  "0-9: 9 – LOWEST"),
+    ("90-100: 1 – HIGHEST", "60-69: 4 – HIGH AVERAGE", "40-49: 7 – LOW"),
+    ("80-89: 2 – HIGHER",   "55-59: 5 – AVERAGE",      "35-39: 8 – LOWER"),
+    ("70-79: 3 – HIGH",     "50-54: 6 – LOW AVERAGE",  "0-34: 9 – LOWEST"),
 ]
 INTERP_ROWS_B79 = INTERP_ROWS_BASIC
 INTERP_ROWS_B16 = INTERP_ROWS_BASIC

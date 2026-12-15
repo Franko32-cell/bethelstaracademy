@@ -10,8 +10,8 @@ export const computeTotal = (values, level) => scoreResult(values, level).total;
 
 // Basic 1 to JHS: numeric 1-9 scale.
 const THRESHOLDS_B79 = [
-  [80, "1"], [70, "2"], [60, "3"], [50, "4"],
-  [40, "5"], [30, "6"], [20, "7"], [10, "8"], [0, "9"],
+  [90, "1"], [80, "2"], [70, "3"], [60, "4"], [55, "5"],
+  [50, "6"], [40, "7"], [35, "8"], [0, "9"],
 ];
 // Nursery / KG keep the letter scale.
 const THRESHOLDS_B16 = [

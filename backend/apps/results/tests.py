@@ -9,12 +9,40 @@ from apps.subjects.models import Subject
 from apps.results.models import Result
 from apps.attendance.models import Attendance
 from apps.results.whatsapp import normalize_gh_phone, send_whatsapp_report
-from api.views.grades import SCHOOL_MOTTOS
+from api.views.grades import (
+    SCHOOL_MOTTOS,
+    get_grade_and_remark,
+    get_interp_rows,
+    get_thresholds,
+)
 from unittest.mock import patch
 from io import BytesIO
 
 
 class ResultsApiTests(TestCase):
+
+    def test_basic_grade_thresholds_cover_all_score_boundaries(self):
+        expected_grades = [
+            (100, "1"), (90, "1"), (89, "2"), (80, "2"),
+            (79, "3"), (70, "3"), (69, "4"), (60, "4"),
+            (59, "5"), (55, "5"), (54, "6"), (50, "6"),
+            (49, "7"), (40, "7"), (39, "8"), (35, "8"),
+            (34, "9"), (0, "9"),
+        ]
+
+        for level in ("basic_1_6", "basic_7_9"):
+            thresholds = get_thresholds(level)
+            for score, expected_grade in expected_grades:
+                with self.subTest(level=level, score=score):
+                    self.assertEqual(
+                        get_grade_and_remark(score, thresholds)[0],
+                        expected_grade,
+                    )
+
+        interpretation_rows = get_interp_rows("basic_7_9")
+        for score_range in ("90-100", "80-89", "70-79", "60-69", "55-59", "50-54", "40-49", "35-39", "0-34"):
+            with self.subTest(score_range=score_range):
+                self.assertTrue(any(score_range in cell for row in interpretation_rows for cell in row))
 
     def test_current_term_attendance_is_included_in_report(self):
         self.assertEqual(settings.CURRENT_TERM, "term1")

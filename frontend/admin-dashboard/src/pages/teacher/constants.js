@@ -33,15 +33,15 @@ export const GRADE_REMARK = {
 
 // Basic 1 to JHS: numeric 1-9 scale.
 export const GRADE_SCALE_B79 = [
-  { range: "80–100", grade: "1", label: "HIGHEST"      },
-  { range: "70–79",  grade: "2", label: "HIGHER"       },
-  { range: "60–69",  grade: "3", label: "HIGH"         },
-  { range: "50–59",  grade: "4", label: "HIGH AVERAGE" },
-  { range: "40–49",  grade: "5", label: "AVERAGE"      },
-  { range: "30–39",  grade: "6", label: "LOW AVERAGE"  },
-  { range: "20–29",  grade: "7", label: "LOW"          },
-  { range: "10–19",  grade: "8", label: "LOWER"        },
-  { range: "0–9",    grade: "9", label: "LOWEST"       },
+  { range: "90–100", grade: "1", label: "HIGHEST"      },
+  { range: "80–89",  grade: "2", label: "HIGHER"       },
+  { range: "70–79",  grade: "3", label: "HIGH"         },
+  { range: "60–69",  grade: "4", label: "HIGH AVERAGE" },
+  { range: "55–59",  grade: "5", label: "AVERAGE"      },
+  { range: "50–54",  grade: "6", label: "LOW AVERAGE"  },
+  { range: "40–49",  grade: "7", label: "LOW"          },
+  { range: "35–39",  grade: "8", label: "LOWER"        },
+  { range: "0–34",  grade: "9", label: "LOWEST"       },
 ];
 
 // Nursery / KG keep the letter scale.
