@@ -121,14 +121,12 @@ class MockResultManager(models.Manager):
 
 class MockResult(models.Model):
     """
-    A single subject score for one BECE-style mock sitting (Basic 9 only).
+    A single subject score for one mock sitting (Basic 9 only).
 
     Deliberately separate from Result: mocks use a raw /100 score with BECE
-    grading (1-9, lower=better; cut points in grades.py:GRADE_THRESHOLDS_MOCK,
-    which are NOT the same as the in-term B79 thresholds — the mock sheet
-    grades 74-100 as "1", the term report grades 90-100 as "1"), and are
-    ranked by a best-six aggregate rather than a SBA component breakdown or
-    class rank.
+    subject selection and a best-six aggregate (1-9, lower=better), but use
+    the same grade cut points as other basic classes. They are not based on
+    SBA components or term class rank.
     """
     student      = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="mock_results")
     subject      = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name="mock_results")

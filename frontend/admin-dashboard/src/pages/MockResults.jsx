@@ -152,15 +152,14 @@ const fetchAll = async (url) => {
   return items;
 };
 
-// BECE-style thresholds — mirrors grades.py:GRADE_THRESHOLDS_MOCK.
-// NOTE: intentionally different from the in-term B79 scale (90-100 = "1").
+// Mock thresholds mirror grades.py:GRADE_THRESHOLDS_MOCK.
 const MOCK_THRESHOLDS = [
-  [74, "1", "HIGHEST"],
-  [65, "2", "HIGHER"],
-  [60, "3", "HIGH"],
-  [55, "4", "HIGH AVERAGE"],
-  [50, "5", "AVERAGE"],
-  [45, "6", "BELOW AVERAGE"],
+  [90, "1", "HIGHEST"],
+  [80, "2", "HIGHER"],
+  [70, "3", "HIGH"],
+  [60, "4", "HIGH AVERAGE"],
+  [55, "5", "AVERAGE"],
+  [50, "6", "LOW AVERAGE"],
   [40, "7", "LOW"],
   [35, "8", "LOWER"],
   [0, "9", "LOWEST"],

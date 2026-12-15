@@ -72,29 +72,9 @@ SCHOOL_MOTTOS = {
 
 TERM_LABELS = {"term1": "Term 1", "term2": "Term 2", "term3": "Term 3"}
 
-# ---------------------------------------------------------------------------
-# Mock exam grading (Basic 9) — BECE-style cut points, distinct from GRADE_THRESHOLDS_B79
-# ---------------------------------------------------------------------------
-
-GRADE_THRESHOLDS_MOCK = [
-    (74, "1", "HIGHEST"),
-    (65, "2", "HIGHER"),
-    (60, "3", "HIGH"),
-    (55, "4", "HIGH AVERAGE"),
-    (50, "5", "AVERAGE"),
-    (45, "6", "BELOW AVERAGE"),
-    (40, "7", "LOW"),
-    (35, "8", "LOWER"),
-    (0,  "9", "LOWEST"),
-]
-
-MOCK_INTERP_ROWS = [
-    ("74-100: 1 – HIGHEST",     "49-45: 6 – BELOW AVERAGE"),
-    ("74-65: 2 – HIGHER",       "44-40: 7 – LOW"),
-    ("64-60: 3 – HIGH",         "39-35: 8 – LOWER"),
-    ("60-55: 4 – HIGH AVERAGE", "0-34: 9 – LOWEST"),
-    ("55-50: 5 – AVERAGE",      ""),
-]
+# Mock exams use the same numeric scale as other basic classes.
+GRADE_THRESHOLDS_MOCK = GRADE_THRESHOLDS_BASIC
+MOCK_INTERP_ROWS = INTERP_ROWS_BASIC
 
 
 def get_mock_grade_and_remark(score: float) -> tuple[str, str]:

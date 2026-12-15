@@ -17,7 +17,7 @@ The frontend (MockResults.jsx) mirrors the same rule for the on-screen totals.
 
 import re
 
-from .grades import get_mock_grade_and_remark
+from .grades import GRADE_THRESHOLDS_MOCK, get_mock_grade_and_remark
 
 # (code, label, accepted aliases) — in BECE display order. Core subjects first.
 BECE_SUBJECTS = [
@@ -43,8 +43,8 @@ CORE_CODES = ("ENG", "MATH", "SCI", "SOC")
 CODE_LABELS = {code: label for code, label, _ in BECE_SUBJECTS}
 CODE_ORDER = {code: i for i, (code, _, _) in enumerate(BECE_SUBJECTS)}
 
-# Lower bound of each grade band (must match grades.py mock thresholds).
-MOCK_BAND_FLOORS = [74, 65, 60, 55, 50, 45, 40, 35, 0]
+# Lower bound of each grade band, derived from the shared mock thresholds.
+MOCK_BAND_FLOORS = [floor for floor, _grade, _remark in GRADE_THRESHOLDS_MOCK]
 
 
 def _normalize(s):

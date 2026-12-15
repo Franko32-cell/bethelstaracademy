@@ -13,8 +13,10 @@ from api.views.grades import (
     SCHOOL_MOTTOS,
     get_grade_and_remark,
     get_interp_rows,
+    get_mock_grade_and_remark,
     get_thresholds,
 )
+from api.views.mock_scoring import mock_interp_bands
 from unittest.mock import patch
 from io import BytesIO
 
@@ -43,6 +45,23 @@ class ResultsApiTests(TestCase):
         for score_range in ("90-100", "80-89", "70-79", "60-69", "55-59", "50-54", "40-49", "35-39", "0-34"):
             with self.subTest(score_range=score_range):
                 self.assertTrue(any(score_range in cell for row in interpretation_rows for cell in row))
+
+    def test_mock_grades_match_basic_scale_and_interpretation(self):
+        expected_grades = [
+            (100, "1"), (90, "1"), (89, "2"), (80, "2"),
+            (79, "3"), (70, "3"), (69, "4"), (60, "4"),
+            (59, "5"), (55, "5"), (54, "6"), (50, "6"),
+            (49, "7"), (40, "7"), (39, "8"), (35, "8"),
+            (34, "9"), (0, "9"),
+        ]
+        for score, expected_grade in expected_grades:
+            with self.subTest(score=score):
+                self.assertEqual(get_mock_grade_and_remark(score)[0], expected_grade)
+
+        self.assertEqual(
+            [grade for grade, _range, _remark in mock_interp_bands()],
+            [str(grade) for grade in range(1, 10)],
+        )
 
     def test_current_term_attendance_is_included_in_report(self):
         self.assertEqual(settings.CURRENT_TERM, "term1")

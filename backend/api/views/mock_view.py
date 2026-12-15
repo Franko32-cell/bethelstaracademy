@@ -110,9 +110,9 @@ class MockReportView(APIView):
     """
     GET /mock-report/student/<id>/?year=YYYY
 
-    Every mock the student has scores for, graded on the BECE scale, plus the
-    best-six raw total and aggregate per mock — mirrors the sample sheet
-    layout (one column-group per mock).
+    Every mock the student has scores for, graded on the basic-class scale,
+    plus the best-six raw total and aggregate per mock — mirrors the sample
+    sheet layout (one column-group per mock).
 
     Best six = English, Mathematics, Social Studies and Integrated Science
     plus the best two other subjects (see mock_scoring.compute_mock_aggregate).
