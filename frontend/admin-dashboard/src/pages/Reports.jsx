@@ -589,6 +589,8 @@ const Reports = () => {
               value={selectedClass}
               onChange={(e) => {
                 setSelectedClass(e.target.value);
+                setStudents([]);
+                setSelectedStudent("");
                 setReport(null);
                 setLoadError("");
               }}
