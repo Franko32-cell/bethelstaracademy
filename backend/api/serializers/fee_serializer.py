@@ -88,6 +88,7 @@ class FeeSerializer(serializers.ModelSerializer):
             "report_fee",
             "graduation_fee",
             "disp_fee",
+            "computer_fee",
             "book_user_fee",     # legacy
             "workbook_fee",      # legacy
             "arrears",

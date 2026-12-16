@@ -10,6 +10,7 @@ export const FEE_ITEMS = [
   { key: "report_fee",      label: "Report Fee" },
   { key: "graduation_fee",  label: "Graduation Fee", hint: "Only fill in the term it is charged" },
   { key: "disp_fee",        label: "DISP" },
+  { key: "computer_fee",    label: "Computer Fee" },
 ];
 
 // Older columns: no longer entered, but still counted on existing records.

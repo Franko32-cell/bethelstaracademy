@@ -53,6 +53,27 @@ class FeeWhatsAppEndpointTests(TestCase):
 			str(self.fee.year),
 		)
 
+	def test_assign_student_saves_computer_fee_for_2027(self):
+		response = self.client.post(
+			"/api/fees/assign-student/",
+			{
+				"student": self.student.id,
+				"term": "term1",
+				"year": 2027,
+				"amount": "500.00",
+				"computer_fee": "75.00",
+			},
+		)
+
+		self.assertEqual(response.status_code, 201)
+		self.assertEqual(response.data["computer_fee"], "75.00")
+		self.assertEqual(response.data["year"], 2027)
+		self.assertEqual(response.data["total_amount"], Decimal("575.00"))
+
+		assigned_fee = Fee.objects.get(student=self.student, term="term1", year=2027)
+		self.assertEqual(assigned_fee.computer_fee, Decimal("75.00"))
+		self.assertEqual(assigned_fee.total_amount, Decimal("575.00"))
+
 	@patch("api.views.fee_whatsapp_view.send_whatsapp_bill")
 	@patch("api.views.fee_whatsapp_view.StudentFeeBillPDFView.get")
 	def test_bulk_send_bills_scopes_fee_and_pdf_to_requested_year(self, build_pdf, send_bill):

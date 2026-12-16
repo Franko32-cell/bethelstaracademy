@@ -287,6 +287,8 @@ class PaymentReceiptPDFView(APIView):
             [para("Description", 8, bold=True, color=BLUE), para("Amount (GHS)", 8, bold=True, color=BLUE, align=TA_RIGHT)],
             [para("School Fees", 8), para(f"{float(fee.amount):,.2f}", 8, align=TA_RIGHT)],
         ]
+        if float(fee.computer_fee) > 0:
+            breakdown_rows.append([para("Computer Fee", 8), para(f"{float(fee.computer_fee):,.2f}", 8, align=TA_RIGHT)])
         if float(fee.book_user_fee) > 0:
             breakdown_rows.append([para("Book User Fee", 8), para(f"{float(fee.book_user_fee):,.2f}", 8, align=TA_RIGHT)])
         if float(fee.workbook_fee) > 0:

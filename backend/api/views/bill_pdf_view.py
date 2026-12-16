@@ -524,6 +524,7 @@ class ClassFeeBillPDFView(APIView):
             "amount": "TUITION", "pta_fee": "P.T.A", "first_aid_fee": "FIRST AID",
             "exams_fee": "EXAMS", "maintenance_fee": "MAINT.", "toiletries_fee": "TOILET.",
             "report_fee": "REPORT", "graduation_fee": "GRAD.", "disp_fee": "DISP",
+            "computer_fee": "COMPUTER",
             "book_user_fee": "BOOKS", "workbook_fee": "WORKBK",
         }
         item_keys = [

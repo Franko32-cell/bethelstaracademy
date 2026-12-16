@@ -8,7 +8,7 @@ const TERMS = [
   { value: "term2", label: "Term 2" },
   { value: "term3", label: "Term 3" },
 ];
-const YEARS = [2026, 2025, 2024, 2023, 2022];
+const YEARS = [2027, 2026, 2025, 2024, 2023, 2022];
 const STATUS_FILTERS = [
   { value: "",        label: "All"     },
   { value: "paid",    label: "Paid"    },

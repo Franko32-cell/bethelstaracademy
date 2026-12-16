@@ -28,6 +28,7 @@ FEE_ITEMS = [
     ("report_fee",      "Report Fee"),
     ("graduation_fee",  "Graduation Fee"),
     ("disp_fee",        "DISP"),
+    ("computer_fee",    "Computer Fee"),
 ]
 
 # Older columns, kept so existing (Term 1) records keep their totals.
@@ -72,6 +73,7 @@ class Fee(models.Model):
     report_fee      = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     graduation_fee  = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     disp_fee        = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    computer_fee    = models.DecimalField(max_digits=10, decimal_places=2, default=0)
 
     # Older extras (no longer entered, still counted for existing records)
     book_user_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
