@@ -79,9 +79,17 @@ class FeeSerializer(serializers.ModelSerializer):
             "year",
             "school_class",
             "class_name",
-            "amount",
-            "book_user_fee",
-            "workbook_fee",
+            "amount",            # Tuition Fee
+            "pta_fee",
+            "first_aid_fee",
+            "exams_fee",
+            "maintenance_fee",
+            "toiletries_fee",
+            "report_fee",
+            "graduation_fee",
+            "disp_fee",
+            "book_user_fee",     # legacy
+            "workbook_fee",      # legacy
             "arrears",
             "discount",
             "total_amount",

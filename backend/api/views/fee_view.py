@@ -16,7 +16,7 @@ from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.decorators import action
 
-from apps.fees.models import Fee, PaymentTransaction
+from apps.fees.models import Fee, PaymentTransaction, FEE_ITEMS, LEGACY_FEE_ITEMS
 from apps.students.models import Student
 from api.serializers.fee_serializer import FeeSerializer
 from apps.fees.services.termii import TermiiSMSService, TermiiSMSError
@@ -37,6 +37,43 @@ def to_decimal(value, default=Decimal("0")):
         return Decimal(str(value)) if value not in (None, "") else default
     except Exception:
         return default
+
+
+# Itemised charges entered on the assign forms (Tuition Fee = "amount").
+EXTRA_ITEM_KEYS = [k for k, _ in FEE_ITEMS if k != "amount"]
+ALL_CHARGE_KEYS = [k for k, _ in FEE_ITEMS + LEGACY_FEE_ITEMS]
+
+
+def read_items(data):
+    """Return {key: Decimal} for the new itemised charges, or raise ValueError."""
+    items = {}
+    for key in EXTRA_ITEM_KEYS:
+        value = to_decimal(data.get(key))
+        if value < 0:
+            raise ValueError(f"{key.replace('_', ' ')} cannot be negative")
+        items[key] = value
+    return items
+
+
+def previous_term(term, year):
+    if term == "term2":
+        return "term1", year
+    if term == "term3":
+        return "term2", year
+    if term == "term1":
+        return "term3", year - 1
+    return None
+
+
+def carried_arrears(student, term, year):
+    """Unpaid balance from the previous term (never negative)."""
+    prev = previous_term(term, year)
+    if not prev:
+        return Decimal("0")
+    fee = Fee.objects.filter(student=student, term=prev[0], year=prev[1]).first()
+    if fee and fee.balance > 0:
+        return fee.balance
+    return Decimal("0")
 
 
 def parse_year(value, default=None):
@@ -650,24 +687,35 @@ class FeeViewSet(ModelViewSet):
         except Student.DoesNotExist:
             return Response({"error": "Student not found"}, status=status.HTTP_404_NOT_FOUND)
 
+        try:
+            items = read_items(request.data)
+        except ValueError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Arrears: use the typed value if given, otherwise carry forward the
+        # unpaid balance of the previous term (new records only).
+        raw_arrears = request.data.get("arrears")
+        arrears_given = raw_arrears not in (None, "")
+
         fee, is_new = Fee.objects.get_or_create(
             student=student,
             term=term,
             year=year,
             defaults={
-                "amount":        to_decimal(amount),
-                "book_user_fee": to_decimal(request.data.get("book_user_fee")),
-                "workbook_fee":  to_decimal(request.data.get("workbook_fee")),
-                "arrears":       to_decimal(request.data.get("arrears")),
-                "paid":          Decimal("0"),
+                "amount":  to_decimal(amount),
+                "arrears": (to_decimal(raw_arrears) if arrears_given
+                            else carried_arrears(student, term, year)),
+                "paid":    Decimal("0"),
+                **items,
             },
         )
 
         if not is_new:
-            fee.amount        = to_decimal(amount)
-            fee.book_user_fee = to_decimal(request.data.get("book_user_fee"), fee.book_user_fee)
-            fee.workbook_fee  = to_decimal(request.data.get("workbook_fee"),  fee.workbook_fee)
-            fee.arrears       = to_decimal(request.data.get("arrears"),       fee.arrears)
+            fee.amount = to_decimal(amount)
+            for key, value in items.items():
+                setattr(fee, key, value)
+            if arrears_given:
+                fee.arrears = to_decimal(raw_arrears)
             fee.save()
 
         log_action(
@@ -705,9 +753,10 @@ class FeeViewSet(ModelViewSet):
             return Response({"error": "year must be a valid year"}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            amount        = Decimal(str(amount))
-            book_user_fee = to_decimal(request.data.get("book_user_fee"))
-            workbook_fee  = to_decimal(request.data.get("workbook_fee"))
+            amount = Decimal(str(amount))
+            items  = read_items(request.data)
+        except ValueError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except Exception:
             return Response({"error": "Fee values must be numbers"}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -728,16 +777,17 @@ class FeeViewSet(ModelViewSet):
                     term=term,
                     year=year,
                     defaults={
-                        "amount":        amount,
-                        "book_user_fee": book_user_fee,
-                        "workbook_fee":  workbook_fee,
-                        "paid":          Decimal("0"),
+                        "amount":  amount,
+                        # New term records start with the unpaid balance of the previous term
+                        "arrears": carried_arrears(student, term, year),
+                        "paid":    Decimal("0"),
+                        **items,
                     },
                 )
                 if not is_new:
-                    fee.amount        = amount
-                    fee.book_user_fee = book_user_fee
-                    fee.workbook_fee  = workbook_fee
+                    fee.amount = amount
+                    for key, value in items.items():
+                        setattr(fee, key, value)
                     fee.save()
                     updated += 1
                 else:
@@ -754,6 +804,63 @@ class FeeViewSet(ModelViewSet):
         )
 
         return Response({"created": created, "updated": updated, "total": created + updated})
+
+    # ── Carry unpaid balances forward from the previous term ──────────────────
+
+    @action(detail=False, methods=["post"], url_path="carry-forward-arrears")
+    def carry_forward_arrears(self, request):
+        """
+        Body: { school_class, term, year }
+        Sets each student's arrears for this term to their unpaid balance from the
+        previous term (Term 2 <- Term 1, Term 3 <- Term 2, Term 1 <- last year's
+        Term 3). Students with no previous-term record are left unchanged.
+        """
+        school_class = request.data.get("school_class")
+        term         = request.data.get("term")
+        if not school_class or not term:
+            return Response({"error": "school_class and term are required"},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            year = parse_year(request.data.get("year"), default=timezone.now().year)
+        except ValueError:
+            return Response({"error": "year must be a valid year"}, status=status.HTTP_400_BAD_REQUEST)
+
+        prev = previous_term(term, year)
+        if not prev:
+            return Response({"error": "invalid term"}, status=status.HTTP_400_BAD_REQUEST)
+
+        updated = unchanged = 0
+        with transaction.atomic():
+            fees = (
+                Fee.objects
+                .select_for_update(of=("self",))
+                .filter(school_class_id=school_class, term=term, year=year)
+                .select_related("student")
+            )
+            for fee in fees:
+                prev_fee = Fee.objects.filter(
+                    student=fee.student, term=prev[0], year=prev[1],
+                ).first()
+                if prev_fee is None:
+                    unchanged += 1
+                    continue
+                new_arrears = prev_fee.balance if prev_fee.balance > 0 else Decimal("0")
+                if fee.arrears != new_arrears:
+                    fee.arrears = new_arrears
+                    fee.save()
+                    updated += 1
+                else:
+                    unchanged += 1
+
+        log_action(
+            request=request,
+            action=AuditLog.Action.FEE_UPDATE,
+            module=AuditLog.Module.FEES,
+            resource_type="Fee",
+            resource_repr=f"Arrears carried forward: class {school_class}, {term} {year}",
+            new_value={"updated": updated, "unchanged": unchanged},
+        )
+        return Response({"updated": updated, "unchanged": unchanged})
 
     # ── Add arrears to a specific student fee record ──────────────────────────
 
@@ -835,12 +942,7 @@ class FeeViewSet(ModelViewSet):
 
             old_discount = fee.discount
             old_balance = fee.balance
-            gross_total = (
-                fee.amount
-                + fee.book_user_fee
-                + fee.workbook_fee
-                + fee.arrears
-            )
+            gross_total = fee.gross_total
             requested_discount = (
                 gross_total * percentage / Decimal("100")
             ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -922,6 +1024,7 @@ class FeeViewSet(ModelViewSet):
             fully_paid     = Count("id", filter=Q(balance__lte=0)),
             partial        = Count("id", filter=Q(paid__gt=0, balance__gt=0)),
             unpaid         = Count("id", filter=Q(paid=0)),
+            **{f"sum_{k}": Sum(k) for k in EXTRA_ITEM_KEYS},
         )
 
         total_expected = (
@@ -929,7 +1032,8 @@ class FeeViewSet(ModelViewSet):
             (agg["total_books"]   or 0) +
             (agg["total_wb"]      or 0) +
             (agg["total_arrears"] or 0) -
-            (agg["total_discount"] or 0)
+            (agg["total_discount"] or 0) +
+            sum((agg[f"sum_{k}"] or 0) for k in EXTRA_ITEM_KEYS)
         )
 
         recent_payments = (
@@ -959,6 +1063,7 @@ class FeeViewSet(ModelViewSet):
             "total_paid":      agg["total_paid"]     or 0,
             "total_balance":   agg["total_balance"]  or 0,
             "total_students":  agg["total_students"] or 0,
+            "totals_by_item":  {k: agg[f"sum_{k}"] or 0 for k in EXTRA_ITEM_KEYS},
             "fully_paid":      agg["fully_paid"]     or 0,
             "partial":         agg["partial"]        or 0,
             "unpaid":          agg["unpaid"]         or 0,
@@ -999,11 +1104,13 @@ class FeeViewSet(ModelViewSet):
             total_arrears=Sum("arrears"),
             total_discount=Sum("discount"),
             total_paid=Sum("paid"),
+            **{f"sum_{k}": Sum(k) for k in EXTRA_ITEM_KEYS},
         )
         total_billed = (
             (totals["total_billed"]  or 0) + (totals["total_books"]   or 0) +
             (totals["total_wb"]      or 0) + (totals["total_arrears"] or 0) -
-            (totals["total_discount"] or 0)
+            (totals["total_discount"] or 0) +
+            sum((totals[f"sum_{k}"] or 0) for k in EXTRA_ITEM_KEYS)
         )
 
         data = [

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import API from "../services/api";
+import { FeeBillModal } from "./FeeBill";
+import { FEE_ITEMS, emptyAssign as makeEmptyAssign, grossOf, invalidItem, itemsPayload, otherFeesOf } from "./feeItems";
 
 const TERMS = [
   { value: "term1", label: "Term 1" },
@@ -14,14 +16,16 @@ const STATUS_FILTERS = [
   { value: "unpaid",  label: "Unpaid"  },
 ];
 const TABS = ["Fee Records", "Assign to Class", "Assign to Student", "Receipts"];
-const emptyAssign = { amount: "", book_user_fee: "", workbook_fee: "", arrears: "" };
+const emptyAssign = makeEmptyAssign();
 
 // Used on the printed receipt — keep these values aligned with the PDF view.
 const API_ORIGIN = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 const SCHOOL_INFO = {
   name: "BETHEL STAR ACADEMY",
   tagline: "POWER KNOWLEDGE WISDOM",
-  address: "P.O.Box 105, Darkuman",
+  motto: "Power, Knowledge and Wisdom",
+  address: "P.O. Box 105, Darkuman",
+  email: "bethelstaracademy@gmail.com",
   logoUrl: API_ORIGIN ? `${API_ORIGIN}/static/images/logo.jpeg` : "/static/images/logo.jpeg",
 };
 
@@ -72,36 +76,41 @@ const StatCard = ({ label, value, sub, color = "text-slate-800", bg = "bg-white"
 );
 
 const FeeFormFields = ({ values, onChange, showArrears = false }) => {
-  const total = parseFloat(values.amount || 0) + parseFloat(values.book_user_fee || 0) +
-                parseFloat(values.workbook_fee || 0) + parseFloat(values.arrears || 0);
+  const total = FEE_ITEMS.reduce((sum, i) => sum + (parseFloat(values[i.key]) || 0), 0)
+              + (showArrears ? parseFloat(values.arrears || 0) || 0 : 0);
+  const inputCls = "w-full border border-slate-200 p-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent";
+  const [tuition, ...others] = FEE_ITEMS;
   return (
     <div className="space-y-3">
       <div>
-        <label className="text-xs font-medium text-slate-600 block mb-1">School Fees (GHS) <span className="text-red-500">*</span></label>
-        <input type="number" min="0" step="0.01" placeholder="0.00" value={values.amount}
-          onChange={(e) => onChange("amount", e.target.value)}
-          className="w-full border border-slate-200 p-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent" />
+        <label className="text-xs font-medium text-slate-600 block mb-1">{tuition.label} (GHS) <span className="text-red-500">*</span></label>
+        <input type="number" min="0" step="0.01" placeholder="0.00" value={values[tuition.key]}
+          onChange={(e) => onChange(tuition.key, e.target.value)} className={inputCls} />
       </div>
       <div className="grid grid-cols-2 gap-3">
-        {[["book_user_fee", "Book User Fee"], ["workbook_fee", "Workbook Fee"]].map(([key, label]) => (
-          <div key={key}>
-            <label className="text-xs font-medium text-slate-600 block mb-1">{label} (GHS)</label>
-            <input type="number" min="0" step="0.01" placeholder="0.00" value={values[key]}
-              onChange={(e) => onChange(key, e.target.value)}
-              className="w-full border border-slate-200 p-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent" />
+        {others.map((item) => (
+          <div key={item.key}>
+            <label className="text-xs font-medium text-slate-600 block mb-1">{item.label} (GHS)</label>
+            <input type="number" min="0" step="0.01" placeholder="0.00" value={values[item.key]}
+              onChange={(e) => onChange(item.key, e.target.value)} className={inputCls} />
+            {item.hint && <p className="text-[11px] text-slate-400 mt-0.5">{item.hint}</p>}
           </div>
         ))}
       </div>
-      {showArrears && (
+      {showArrears ? (
         <div>
           <label className="text-xs font-medium text-slate-600 block mb-1">Arrears (GHS)</label>
-          <input type="number" min="0" step="0.01" placeholder="0.00" value={values.arrears}
-            onChange={(e) => onChange("arrears", e.target.value)}
-            className="w-full border border-slate-200 p-2.5 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 focus:border-transparent" />
+          <input type="number" min="0" step="0.01" placeholder="Auto: unpaid balance from previous term" value={values.arrears}
+            onChange={(e) => onChange("arrears", e.target.value)} className={inputCls} />
+          <p className="text-[11px] text-slate-400 mt-0.5">Leave blank to carry forward the previous term's balance.</p>
         </div>
+      ) : (
+        <p className="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-lg p-2.5">
+          Arrears are carried forward automatically from each student's unpaid balance in the previous term.
+        </p>
       )}
       <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg border border-blue-100">
-        <span className="text-sm text-blue-700 font-medium">Total Due</span>
+        <span className="text-sm text-blue-700 font-medium">{showArrears ? "Total Due (before arrears if blank)" : "Charges per student"}</span>
         <span className="text-base font-bold text-blue-700">GHS {total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
       </div>
     </div>
@@ -122,7 +131,7 @@ const receiptCardHTML = (txn, copyLabel) => {
         ${SCHOOL_INFO.logoUrl ? `<img class="r-logo" src="${SCHOOL_INFO.logoUrl}" alt="" />` : ""}
         <div class="r-school">${SCHOOL_INFO.name}</div>
         ${SCHOOL_INFO.tagline ? `<div class="r-tagline">${SCHOOL_INFO.tagline}</div>` : ""}
-        <div class="r-sub">${SCHOOL_INFO.address}${SCHOOL_INFO.phone ? " · " + SCHOOL_INFO.phone : ""}</div>
+        <div class="r-sub">${SCHOOL_INFO.address} · ${SCHOOL_INFO.email}</div>
       </div>
       <div class="r-title">PAYMENT RECEIPT</div>
       <div class="r-row"><span>Receipt No.</span><b>RCP-${String(txn.id).padStart(6, "0")}</b></div>
@@ -271,16 +280,19 @@ const Fees = () => {
   const [discountReason, setDiscountReason] = useState("");
   const [savingDiscount, setSavingDiscount] = useState(false);
 
+  // Bill preview
+  const [billFee, setBillFee] = useState(null);
+
   // History
   const [historyFee, setHistoryFee]         = useState(null);
   const [transactions, setTransactions]     = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
   // Assign
-  const [classAssign, setClassAssign]           = useState({ ...emptyAssign });
+  const [classAssign, setClassAssign]           = useState(makeEmptyAssign());
   const [assigning, setAssigning]               = useState(false);
   const [selectedStudent, setSelectedStudent]   = useState("");
-  const [studentAssign, setStudentAssign]       = useState({ ...emptyAssign });
+  const [studentAssign, setStudentAssign]       = useState(makeEmptyAssign());
   const [assigningStudent, setAssigningStudent] = useState(false);
 
   // Receipts by date
@@ -454,35 +466,15 @@ const Fees = () => {
   };
 
   const discountPreview = discountFee
-    ? Math.round(
-        (Number(discountFee.amount) +
-          Number(discountFee.book_user_fee) +
-          Number(discountFee.workbook_fee) +
-          Number(discountFee.arrears)) *
-          Number(discountPercentage || 0)
-      ) / 100
+    ? Math.round(grossOf(discountFee) * Number(discountPercentage || 0)) / 100
     : 0;
   const discountCredit = discountFee
     ? Math.max(0, discountPreview - Number(discountFee.balance))
     : 0;
 
   const submitClassAssign = async () => {
-    const amount = asNumber(classAssign.amount);
-    const bookUserFee = asNumber(classAssign.book_user_fee);
-    const workbookFee = asNumber(classAssign.workbook_fee);
-    const hasInvalidValues = (
-      !selectedClass ||
-      !selectedTerm ||
-      !classAssign.amount ||
-      Number.isNaN(amount) ||
-      amount <= 0 ||
-      Number.isNaN(bookUserFee) ||
-      Number.isNaN(workbookFee) ||
-      bookUserFee < 0 ||
-      workbookFee < 0
-    );
-    if (hasInvalidValues) {
-      setError("Please select a class, term, and enter valid fee values greater than or equal to zero.");
+    if (!selectedClass || !selectedTerm || invalidItem(classAssign)) {
+      setError("Please select a class and term, and enter a Tuition Fee greater than zero. Other amounts must be zero or more.");
       return;
     }
     setAssigning(true); setError("");
@@ -491,45 +483,46 @@ const Fees = () => {
         school_class: selectedClass,
         term: selectedTerm,
         year: selectedYear,
-        amount: classAssign.amount,
-        book_user_fee: classAssign.book_user_fee || 0,
-        workbook_fee: classAssign.workbook_fee || 0,
+        ...itemsPayload(classAssign),
       });
-      setSuccess(`Done — ${res.data.created} created, ${res.data.updated} updated.`);
-      setClassAssign({ ...emptyAssign }); fetchSummary();
+      setSuccess(`Done — ${res.data.created} created, ${res.data.updated} updated. Arrears were carried forward from the previous term.`);
+      setClassAssign(makeEmptyAssign()); fetchSummary();
       await downloadBill(`/fees/bill/class/?school_class=${selectedClass}&term=${selectedTerm}&year=${selectedYear}`, `class_bill_${selectedTerm}_${selectedYear}.pdf`);
     } catch (err) { setError(err.response?.data?.error || "Failed to assign fees."); }
     finally { setAssigning(false); }
   };
 
   const submitStudentAssign = async () => {
-    const amount = asNumber(studentAssign.amount);
-    const bookUserFee = asNumber(studentAssign.book_user_fee);
-    const workbookFee = asNumber(studentAssign.workbook_fee);
-    const arrears = asNumber(studentAssign.arrears);
-    const hasInvalidValues = (
-      !selectedStudent ||
-      !selectedTerm ||
-      !studentAssign.amount ||
-      Number.isNaN(amount) ||
-      amount <= 0 ||
-      Number.isNaN(bookUserFee) ||
-      Number.isNaN(workbookFee) ||
-      Number.isNaN(arrears) ||
-      bookUserFee < 0 ||
-      workbookFee < 0 ||
-      arrears < 0
-    );
-    if (hasInvalidValues) { setError("Please select a student, term, and enter valid fee values greater than or equal to zero."); return; }
+    const arrears = studentAssign.arrears === "" ? null : asNumber(studentAssign.arrears);
+    if (!selectedStudent || !selectedTerm || invalidItem(studentAssign) || (arrears !== null && (Number.isNaN(arrears) || arrears < 0))) {
+      setError("Please select a student and term, and enter a Tuition Fee greater than zero. Other amounts must be zero or more.");
+      return;
+    }
     setAssigningStudent(true); setError("");
     try {
-      await API.post("/fees/assign-student/", { student: selectedStudent, term: selectedTerm, year: selectedYear, amount: studentAssign.amount, book_user_fee: studentAssign.book_user_fee || 0, workbook_fee: studentAssign.workbook_fee || 0, arrears: studentAssign.arrears || 0 });
+      await API.post("/fees/assign-student/", {
+        student: selectedStudent, term: selectedTerm, year: selectedYear,
+        ...itemsPayload(studentAssign),
+        arrears: studentAssign.arrears,
+      });
       setSuccess("Fee assigned successfully.");
       const cap = selectedStudent;
-      setStudentAssign({ ...emptyAssign }); setSelectedStudent(""); fetchSummary();
+      setStudentAssign(makeEmptyAssign()); setSelectedStudent(""); fetchSummary();
       await downloadBill(`/fees/bill/student/${cap}/?term=${selectedTerm}&year=${selectedYear}`, `bill_${cap}_${selectedTerm}_${selectedYear}.pdf`);
     } catch (err) { setError(err.response?.data?.error || "Failed to assign fee."); }
     finally { setAssigningStudent(false); }
+  };
+
+  const carryForwardArrears = async () => {
+    if (!selectedClass) return;
+    const termLabel = TERMS.find((t) => t.value === selectedTerm)?.label;
+    if (!window.confirm(`Reset every student's arrears for ${termLabel} ${selectedYear} to their unpaid balance from the previous term? Arrears typed in by hand will be replaced.`)) return;
+    setError("");
+    try {
+      const res = await API.post("/fees/carry-forward-arrears/", { school_class: selectedClass, term: selectedTerm, year: selectedYear });
+      setSuccess(`Arrears carried forward: ${res.data.updated} updated, ${res.data.unchanged} unchanged.`);
+      fetchSummary();
+    } catch (err) { setError(err.response?.data?.error || "Failed to carry forward arrears."); }
   };
 
   const filteredRecords = (summary?.records || []).filter((fee) => {
@@ -657,13 +650,17 @@ const Fees = () => {
                     sub={`${summary.partial} partial · ${summary.unpaid} unpaid`} color="text-blue-600" bg="bg-blue-50" />
                 </div>
 
+                <div className="flex justify-end mb-3">
+                  <Btn variant="outline" size="sm" onClick={carryForwardArrears}>↻ Carry forward arrears from previous term</Btn>
+                </div>
+
                 {filteredRecords.length > 0 ? (
                   <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">
                         <thead>
                           <tr className="bg-slate-50 border-b border-slate-200">
-                            {["Student","Fees","Books","Workbook","Arrears","Discount","Total","Paid","Balance","Status","Actions"].map((h) => (
+                            {["Student","Tuition","Other Fees","Arrears","Discount","Total","Paid","Balance","Status","Actions"].map((h) => (
                               <th key={h} className={`p-3 text-xs font-semibold text-slate-500 uppercase tracking-wide ${h === "Student" || h === "Actions" ? "text-left" : "text-right"} ${h === "Status" || h === "Actions" ? "text-center" : ""}`}>{h}</th>
                             ))}
                           </tr>
@@ -676,8 +673,7 @@ const Fees = () => {
                                 <div className="text-xs text-slate-400">{fee.admission_number}</div>
                               </td>
                               <td className="p-3 text-right text-slate-600">{Number(fee.amount).toLocaleString()}</td>
-                              <td className="p-3 text-right text-slate-600">{Number(fee.book_user_fee).toLocaleString()}</td>
-                              <td className="p-3 text-right text-slate-600">{Number(fee.workbook_fee).toLocaleString()}</td>
+                              <td className="p-3 text-right text-slate-600" title={FEE_ITEMS.slice(1).map((i) => `${i.label}: ${Number(fee[i.key] || 0).toLocaleString()}`).join("\n")}>{otherFeesOf(fee).toLocaleString()}</td>
                               <td className="p-3 text-right text-red-500">{Number(fee.arrears).toLocaleString()}</td>
                               <td className="p-3 text-right text-indigo-600">{Number(fee.discount || 0) > 0 ? `−${Number(fee.discount).toLocaleString()}` : "—"}</td>
                               <td className="p-3 text-right font-semibold text-slate-800">{Number(fee.total_amount).toLocaleString()}</td>
@@ -700,7 +696,7 @@ const Fees = () => {
                                   {fee.balance > 0 && (
                                     <Btn size="sm" variant="ghost" onClick={() => { setDiscountFee(fee); setDiscountPercentage(""); setDiscountReason(""); setError(""); setSuccess(""); }}>Discount</Btn>
                                   )}
-                                  <Btn size="sm" variant="ghost" onClick={() => downloadBill(`/fees/bill/student/${fee.student}/?term=${selectedTerm}&year=${selectedYear}`, `bill_${fee.admission_number}_${selectedTerm}_${selectedYear}.pdf`)}>Bill</Btn>
+                                  <Btn size="sm" variant="ghost" onClick={() => setBillFee(fee)}>Bill</Btn>
                                   <Btn size="sm" variant="danger" disabled={deletingFee === fee.id} onClick={() => handleDeleteFee(fee)}>
                                     {deletingFee === fee.id ? "…" : "Delete"}
                                   </Btn>
@@ -849,6 +845,20 @@ const Fees = () => {
         )}
       </div>
 
+      {/* ── Bill preview ── */}
+      {billFee && (
+        <FeeBillModal
+          fee={billFee}
+          school={SCHOOL_INFO}
+          termLabel={TERMS.find((t) => t.value === billFee.term)?.label || billFee.term}
+          onClose={() => setBillFee(null)}
+          onDownloadPdf={() => downloadBill(
+            `/fees/bill/student/${billFee.student}/?term=${billFee.term}&year=${billFee.year}`,
+            `bill_${billFee.admission_number}_${billFee.term}_${billFee.year}.pdf`,
+          )}
+        />
+      )}
+
       {/* ── Pay modal ── */}
       {payingFee && (
         <Modal onClose={() => { setPayingFee(null); setPayAmount(""); setPayNote(""); }}>
@@ -935,7 +945,7 @@ const Fees = () => {
             <div className="flex items-start justify-between mb-4">
               <div>
                 <h2 className="text-lg font-bold text-slate-800">Apply Discount</h2>
-                <p className="text-sm text-slate-500">{discountFee.student_name} · Total fees GHS {(Number(discountFee.amount) + Number(discountFee.book_user_fee) + Number(discountFee.workbook_fee) + Number(discountFee.arrears)).toLocaleString()} · Balance GHS {Number(discountFee.balance).toLocaleString()}</p>
+                <p className="text-sm text-slate-500">{discountFee.student_name} · Total fees GHS {grossOf(discountFee).toLocaleString()} · Balance GHS {Number(discountFee.balance).toLocaleString()}</p>
               </div>
               <button onClick={() => { setDiscountFee(null); setDiscountPercentage(""); setDiscountReason(""); }} className="text-slate-400 hover:text-slate-600 text-xl">✕</button>
             </div>

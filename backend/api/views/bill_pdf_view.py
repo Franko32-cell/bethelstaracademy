@@ -15,7 +15,7 @@ from reportlab.platypus import (
 )
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
+from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.units import mm
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 
@@ -24,7 +24,7 @@ from rest_framework.permissions import IsAuthenticated
 
 import requests
 
-from apps.fees.models import Fee
+from apps.fees.models import Fee, FEE_ITEMS, LEGACY_FEE_ITEMS
 from apps.students.models import Student
 
 # ---------------------------------------------------------------------------
@@ -54,6 +54,11 @@ TERM_LABELS = {"term1": "Term 1", "term2": "Term 2", "term3": "Term 3"}
 LOGO_PATH   = os.path.join(settings.BASE_DIR, "static", "images", "logo.jpeg")
 
 W = A4[0] - 40*mm
+
+SCHOOL_NAME   = "BETHEL STAR ACADEMY"
+SCHOOL_MOTTO  = "Power, Knowledge and Wisdom"
+SCHOOL_ADDRESS = "P.O. Box 105, Darkuman"
+SCHOOL_EMAIL  = "bethelstaracademy@gmail.com"
 
 
 # ---------------------------------------------------------------------------
@@ -137,39 +142,33 @@ def para(text, size=9, bold=False, color=DGRAY, align=TA_LEFT):
 # Header
 # ---------------------------------------------------------------------------
 
-def build_header(term, year):
+def build_header(term, year, total_width=W):
     logo_cell = load_logo() or para("", 9)
     year_str  = str(year) if year else str(timezone.now().year)
     term_str  = TERM_LABELS.get(term, term)
 
     school_block = [
-        para("BETHEL STAR ACADEMY", 14, bold=True, color=WHITE, align=TA_CENTER),
-        para("POWER KNOWLEDGE WISDOM",  7, color=colors.HexColor("#93c5fd"), align=TA_CENTER),
+        para(SCHOOL_NAME, 15, bold=True, color=WHITE, align=TA_CENTER),
+        para(f"Motto: {SCHOOL_MOTTO}", 8, color=colors.HexColor("#fde68a"), align=TA_CENTER),
+        para(f"{SCHOOL_ADDRESS}  |  Email: {SCHOOL_EMAIL}", 7.5, color=colors.HexColor("#dbeafe"), align=TA_CENTER),
         Spacer(1, 2*mm),
-        para("FEE STATEMENT",          11, bold=True, color=GOLD, align=TA_CENTER),
+        para("FEE STATEMENT", 11, bold=True, color=colors.HexColor("#fbbf24"), align=TA_CENTER),
         para(f"{term_str}  ·  {year_str}", 8, color=colors.HexColor("#e0f2fe"), align=TA_CENTER),
     ]
 
-    right_block = [
-        para("OFFICIAL", 6, bold=True, color=colors.HexColor("#93c5fd"), align=TA_CENTER),
-        para("DOCUMENT", 6, bold=True, color=colors.HexColor("#93c5fd"), align=TA_CENTER),
-    ]
-
     tbl = Table(
-        [[logo_cell, school_block, right_block]],
-        colWidths=[24*mm, 138*mm, 24*mm],
+        [[logo_cell, school_block, para("", 6)]],
+        colWidths=[24*mm, total_width - 48*mm, 24*mm],
     )
     tbl.setStyle(TableStyle([
         ("BACKGROUND",    (0, 0), (-1, -1), BLUE),
         ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
-        ("ALIGN",         (2, 0), (2,  0),  "CENTER"),
         ("TOPPADDING",    (0, 0), (-1, -1), 9),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
         ("LEFTPADDING",   (0, 0), (0,  0),  8),
-        ("RIGHTPADDING",  (2, 0), (2,  0),  8),
     ]))
 
-    accent = Table([[""]],  colWidths=[W + 40*mm])
+    accent = Table([[""]],  colWidths=[total_width])
     accent.setStyle(TableStyle([
         ("BACKGROUND",    (0, 0), (-1, -1), GOLD),
         ("TOPPADDING",    (0, 0), (-1, -1), 1.5),
@@ -272,20 +271,17 @@ def build_fee_table(fee):
     rows     = []
     alt_rows = []
 
-    rows.append(row("School Fees", fee.amount))
-    alt_rows.append(len(rows) - 1)
-
-    if fee.book_user_fee and float(fee.book_user_fee) > 0:
-        rows.append(row("Book User Fee", fee.book_user_fee))
-        alt_rows.append(len(rows) - 1)
-
-    if fee.workbook_fee and float(fee.workbook_fee) > 0:
-        rows.append(row("Workbook Fee", fee.workbook_fee))
-        alt_rows.append(len(rows) - 1)
-
+    # Arrears carried forward from the previous term come first, then each charge.
     if fee.arrears and float(fee.arrears) > 0:
         rows.append(row("Arrears Carried Forward", fee.arrears, value_color=RED))
         alt_rows.append(len(rows) - 1)
+
+    for key, label in FEE_ITEMS + LEGACY_FEE_ITEMS:
+        value = getattr(fee, key)
+        # Tuition is always listed; every other item only when charged.
+        if key == "amount" or (value and float(value) > 0):
+            rows.append(row(label, value))
+            alt_rows.append(len(rows) - 1)
 
     if fee.discount and float(fee.discount) > 0:
         rows.append(row("Discount", -fee.discount, value_color=GREEN))
@@ -339,7 +335,7 @@ def build_fee_table(fee):
 def build_status_badge(fee):
     balance    = float(fee.balance)
     paid       = balance <= 0
-    badge_text = "✓   FULLY PAID — Thank you!" if paid else f"⚠   OUTSTANDING BALANCE:  GHS {balance:,.2f}"
+    badge_text = "FULLY PAID  -  Thank you!" if paid else f"OUTSTANDING BALANCE:  GHS {balance:,.2f}"
     badge_bg   = LGREEN if paid else LRED
     badge_col  = GREEN  if paid else RED
 
@@ -465,11 +461,13 @@ class ClassFeeBillPDFView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        from rest_framework.response import Response
+
         term         = request.query_params.get("term")
         school_class = request.query_params.get("school_class")
+        year_param   = request.query_params.get("year")
 
         if not term or not school_class:
-            from rest_framework.response import Response
             return Response({"error": "term and school_class are required"}, status=400)
 
         fees = (
@@ -478,29 +476,40 @@ class ClassFeeBillPDFView(APIView):
             .select_related("student", "student__school_class")
             .order_by("student__admission_number")
         )
-        if not fees.exists():
-            from rest_framework.response import Response
+        if year_param:
+            try:
+                fees = fees.filter(year=int(year_param))
+            except (TypeError, ValueError):
+                return Response({"error": "year must be a valid year"}, status=400)
+
+        fees = list(fees)
+        if not fees:
             return Response({"error": "No fee records found."}, status=404)
 
-        year       = getattr(fees.first(), "year", None) or timezone.now().year
-        class_name = fees.first().student.school_class.name if fees.first().student.school_class else "—"
+        first      = fees[0]
+        year       = getattr(first, "year", None) or timezone.now().year
+        class_name = first.student.school_class.name if first.student.school_class else "—"
+
+        page = landscape(A4)
+        margin = 10 * mm
+        FW = page[0] - 2 * margin
 
         buffer = BytesIO()
         pdf    = SimpleDocTemplate(
-            buffer, pagesize=A4,
-            leftMargin=12*mm, rightMargin=12*mm,
-            topMargin=12*mm, bottomMargin=12*mm,
+            buffer, pagesize=page,
+            leftMargin=margin, rightMargin=margin,
+            topMargin=margin, bottomMargin=margin,
         )
 
         elements = []
-        for item in build_header(term, year):
+        for item in build_header(term, year, total_width=FW):
             elements.append(item)
         elements.append(Spacer(1, 4*mm))
 
         sub = Table([[
             para(f"  CLASS:  {class_name}", 10, bold=True, color=BLUE),
             para(f"ACADEMIC YEAR:  {year}  ", 10, bold=True, color=DGRAY, align=TA_RIGHT),
-        ]], colWidths=[93*mm, 81*mm])
+        ]], colWidths=[FW / 2, FW / 2])
         sub.setStyle(TableStyle([
             ("BACKGROUND",    (0, 0), (-1, -1), MGRAY),
             ("BOX",           (0, 0), (-1, -1), 0.8, DIVIDER),
@@ -510,16 +519,34 @@ class ClassFeeBillPDFView(APIView):
         elements.append(sub)
         elements.append(Spacer(1, 3*mm))
 
-        CW = [44*mm, 20*mm, 20*mm, 20*mm, 16*mm, 22*mm, 20*mm, 16*mm]
+        # Only show charge columns that are used by at least one student.
+        SHORT = {
+            "amount": "TUITION", "pta_fee": "P.T.A", "first_aid_fee": "FIRST AID",
+            "exams_fee": "EXAMS", "maintenance_fee": "MAINT.", "toiletries_fee": "TOILET.",
+            "report_fee": "REPORT", "graduation_fee": "GRAD.", "disp_fee": "DISP",
+            "book_user_fee": "BOOKS", "workbook_fee": "WORKBK",
+        }
+        item_keys = [
+            key for key, _ in FEE_ITEMS + LEGACY_FEE_ITEMS
+            if key == "amount" or any(float(getattr(f, key) or 0) > 0 for f in fees)
+        ]
+        show_discount = any(float(f.discount or 0) > 0 for f in fees)
+
+        student_w = 52 * mm
+        fixed_w   = 20 * mm * 3 + 18 * mm + (16 * mm if show_discount else 0)
+        item_w    = min(20 * mm, (FW - student_w - fixed_w) / max(len(item_keys), 1))
+        CW = [student_w] + [item_w] * len(item_keys) + [18 * mm] \
+             + ([16 * mm] if show_discount else []) + [20 * mm] * 3
 
         def hdr(text):
-            return para(text, 7, bold=True, color=WHITE, align=TA_CENTER)
+            return para(text, 6.5, bold=True, color=WHITE, align=TA_CENTER)
 
-        header_row = [
-            para("  STUDENT", 8, bold=True, color=WHITE),
-            hdr("FEES"), hdr("BOOKS"), hdr("WORKBOOK"),
-            hdr("ARREARS"), hdr("TOTAL"), hdr("PAID"), hdr("BALANCE"),
-        ]
+        header_row = [para("  STUDENT", 8, bold=True, color=WHITE)]
+        header_row += [hdr(SHORT[k]) for k in item_keys]
+        header_row += [hdr("ARREARS")]
+        if show_discount:
+            header_row += [hdr("DISC.")]
+        header_row += [hdr("TOTAL"), hdr("PAID"), hdr("BALANCE")]
 
         rows = [header_row]
         total_expected = total_paid = total_balance = 0
@@ -527,31 +554,39 @@ class ClassFeeBillPDFView(APIView):
         for fee in fees:
             bal       = float(fee.balance)
             bal_color = GREEN if bal <= 0 else RED
-            rows.append([
-                para(f"  {fee.student.full_name}",           8),
-                para(f"{float(fee.amount):,.0f}",            8, align=TA_CENTER),
-                para(f"{float(fee.book_user_fee):,.0f}",     8, align=TA_CENTER),
-                para(f"{float(fee.workbook_fee):,.0f}",      8, align=TA_CENTER),
-                para(f"{float(fee.arrears):,.0f}",           8, align=TA_CENTER),
-                para(f"{float(fee.total_amount):,.0f}",      8, bold=True, color=BLUE2,     align=TA_CENTER),
-                para(f"{float(fee.paid):,.0f}",              8, color=GREEN,                align=TA_CENTER),
-                para(f"{bal:,.0f}",                          8, bold=True, color=bal_color,  align=TA_CENTER),
-            ])
+            line = [para(f"  {fee.student.full_name}", 7.5)]
+            line += [
+                para(f"{float(getattr(fee, k) or 0):,.0f}", 7.5, align=TA_CENTER)
+                for k in item_keys
+            ]
+            line += [para(f"{float(fee.arrears):,.0f}", 7.5, color=RED if float(fee.arrears) > 0 else DGRAY, align=TA_CENTER)]
+            if show_discount:
+                line += [para(f"{float(fee.discount):,.0f}", 7.5, align=TA_CENTER)]
+            line += [
+                para(f"{float(fee.total_amount):,.0f}", 7.5, bold=True, color=BLUE2, align=TA_CENTER),
+                para(f"{float(fee.paid):,.0f}",         7.5, color=GREEN, align=TA_CENTER),
+                para(f"{bal:,.0f}",                     7.5, bold=True, color=bal_color, align=TA_CENTER),
+            ]
+            rows.append(line)
             total_expected += float(fee.total_amount)
             total_paid     += float(fee.paid)
             total_balance  += float(fee.balance)
 
-        rows.append([
-            para("  TOTALS", 8, bold=True, color=WHITE),
-            para("", 8), para("", 8), para("", 8), para("", 8),
-            para(f"{total_expected:,.0f}", 8, bold=True, color=WHITE, align=TA_CENTER),
-            para(f"{total_paid:,.0f}",     8, bold=True, color=WHITE, align=TA_CENTER),
-            para(f"{total_balance:,.0f}",  8, bold=True,
-                 color=colors.HexColor("#fca5a5") if total_balance > 0 else colors.HexColor("#86efac"),
-                 align=TA_CENTER),
-        ])
+        n_blank = len(item_keys) + 1 + (1 if show_discount else 0)
+        rows.append(
+            [para("  TOTALS", 8, bold=True, color=WHITE)]
+            + [para("", 8) for _ in range(n_blank)]
+            + [
+                para(f"{total_expected:,.0f}", 8, bold=True, color=WHITE, align=TA_CENTER),
+                para(f"{total_paid:,.0f}",     8, bold=True, color=WHITE, align=TA_CENTER),
+                para(f"{total_balance:,.0f}",  8, bold=True,
+                     color=colors.HexColor("#fca5a5") if total_balance > 0 else colors.HexColor("#86efac"),
+                     align=TA_CENTER),
+            ]
+        )
 
-        tbl = Table(rows, colWidths=CW)
+        total_col = len(CW) - 3
+        tbl = Table(rows, colWidths=CW, repeatRows=1)
         tbl.setStyle(TableStyle([
             ("BACKGROUND",     (0, 0),  (-1, 0),  BLUE),
             ("TOPPADDING",     (0, 0),  (-1, 0),  7),
@@ -561,23 +596,25 @@ class ClassFeeBillPDFView(APIView):
             ("ROWBACKGROUNDS", (0, 1),  (-1, -2), [WHITE, MGRAY]),
             ("GRID",           (0, 0),  (-1, -1), 0.3, DIVIDER),
             ("BOX",            (0, 0),  (-1, -1), 1,   DIVIDER),
-            ("TOPPADDING",     (0, 1),  (-1, -1), 5),
-            ("BOTTOMPADDING",  (0, 1),  (-1, -1), 5),
-            ("LEFTPADDING",    (0, 0),  (-1, -1), 4),
+            ("TOPPADDING",     (0, 1),  (-1, -1), 4),
+            ("BOTTOMPADDING",  (0, 1),  (-1, -1), 4),
+            ("LEFTPADDING",    (0, 0),  (-1, -1), 3),
+            ("RIGHTPADDING",   (0, 0),  (-1, -1), 3),
             ("VALIGN",         (0, 0),  (-1, -1), "MIDDLE"),
-            ("BACKGROUND",     (5, 1),  (5, -2),  LBLUE),
+            ("BACKGROUND",     (total_col, 1), (total_col, -2), LBLUE),
         ]))
         elements.append(tbl)
         elements.append(Spacer(1, 5*mm))
 
         out_color = RED if total_balance > 0 else GREEN
         out_bg    = LRED if total_balance > 0 else LGREEN
+        q = FW / 4
         summary = Table([[
             para(f"  Students Billed: {len(fees)}", 9, bold=True, color=DGRAY),
             para(f"Expected: GHS {total_expected:,.2f}", 9, bold=True, color=BLUE2, align=TA_CENTER),
             para(f"Collected: GHS {total_paid:,.2f}",   9, bold=True, color=GREEN,  align=TA_CENTER),
             para(f"Outstanding: GHS {total_balance:,.2f}  ", 9, bold=True, color=out_color, align=TA_RIGHT),
-        ]], colWidths=[46*mm, 52*mm, 52*mm, 50*mm - 0.01*mm])
+        ]], colWidths=[q, q, q, q - 0.01*mm])
         summary.setStyle(TableStyle([
             ("BACKGROUND",    (0, 0), (-1, -1), MGRAY),
             ("BACKGROUND",    (3, 0), (3,  0),  out_bg),
@@ -595,7 +632,7 @@ class ClassFeeBillPDFView(APIView):
 
         pdf.build(elements)
         pdf_data = buffer.getvalue()
-        buffer.close()  # ← free memory immediately
+        buffer.close()
 
         safe_class = class_name.strip().replace(" ", "_")
         filename   = f"class_bill_{safe_class}_{term}.pdf"

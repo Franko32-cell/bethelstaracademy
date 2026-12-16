@@ -16,6 +16,27 @@ def current_year():
     return timezone.now().year
 
 
+# Itemised charges shown on every bill, in this order. `amount` is stored in the
+# existing column and is now labelled "Tuition Fee".
+FEE_ITEMS = [
+    ("amount",          "Tuition Fee"),
+    ("pta_fee",         "P.T.A"),
+    ("first_aid_fee",   "First Aid"),
+    ("exams_fee",       "Exams Fee"),
+    ("maintenance_fee", "Maintenance"),
+    ("toiletries_fee",  "Toiletries"),
+    ("report_fee",      "Report Fee"),
+    ("graduation_fee",  "Graduation Fee"),
+    ("disp_fee",        "DISP"),
+]
+
+# Older columns, kept so existing (Term 1) records keep their totals.
+LEGACY_FEE_ITEMS = [
+    ("book_user_fee", "Book User Fee"),
+    ("workbook_fee",  "Workbook Fee"),
+]
+
+
 class Fee(models.Model):
 
     student = models.ForeignKey(
@@ -39,10 +60,20 @@ class Fee(models.Model):
         related_name="fees",
     )
 
-    # Core fees
+    # Core fees ("amount" = Tuition Fee)
     amount        = models.DecimalField(max_digits=10, decimal_places=2, default=0)
 
-    # Optional extras
+    # Itemised charges
+    pta_fee         = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    first_aid_fee   = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    exams_fee       = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    maintenance_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    toiletries_fee  = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    report_fee      = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    graduation_fee  = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    disp_fee        = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # Older extras (no longer entered, still counted for existing records)
     book_user_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     workbook_fee  = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     arrears       = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -63,14 +94,16 @@ class Fee(models.Model):
         return f"{self.student} - {self.term} {self.year}"
 
     @property
+    def gross_total(self):
+        """Everything charged, before any discount (items + legacy + arrears)."""
+        total = self.arrears
+        for key, _ in FEE_ITEMS + LEGACY_FEE_ITEMS:
+            total += getattr(self, key)
+        return total
+
+    @property
     def total_amount(self):
-        return (
-            self.amount
-            + self.book_user_fee
-            + self.workbook_fee
-            + self.arrears
-            - self.discount
-        )
+        return self.gross_total - self.discount
 
     def save(self, *args, **kwargs):
         # Snapshot the class once, when the fee is first created
