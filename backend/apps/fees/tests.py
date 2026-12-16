@@ -74,6 +74,30 @@ class FeeWhatsAppEndpointTests(TestCase):
 		self.assertEqual(assigned_fee.computer_fee, Decimal("75.00"))
 		self.assertEqual(assigned_fee.total_amount, Decimal("575.00"))
 
+	def test_assign_term2_2027_carries_unpaid_term1_2026_balance(self):
+		self.fee.year = 2026
+		self.fee.paid = Decimal("100.00")
+		self.fee.save()
+
+		response = self.client.post(
+			"/api/fees/assign-student/",
+			{
+				"student": self.student.id,
+				"term": "term2",
+				"year": 2027,
+				"amount": "500.00",
+			},
+		)
+
+		self.assertEqual(response.status_code, 201)
+		assigned_fee = Fee.objects.get(
+			student=self.student,
+			term="term2",
+			year=2027,
+		)
+		self.assertEqual(assigned_fee.arrears, Decimal("400.00"))
+		self.assertEqual(assigned_fee.total_amount, Decimal("900.00"))
+
 	@patch("api.views.fee_whatsapp_view.send_whatsapp_bill")
 	@patch("api.views.fee_whatsapp_view.StudentFeeBillPDFView.get")
 	def test_bulk_send_bills_scopes_fee_and_pdf_to_requested_year(self, build_pdf, send_bill):

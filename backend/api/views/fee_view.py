@@ -70,7 +70,17 @@ def carried_arrears(student, term, year):
     prev = previous_term(term, year)
     if not prev:
         return Decimal("0")
+
     fee = Fee.objects.filter(student=student, term=prev[0], year=prev[1]).first()
+    if fee is None and term in ("term2", "term3"):
+        # Support continuing a student's balance into a later academic year
+        # when the intervening year's fee record has not been created yet.
+        fallback_term = "term1" if term == "term2" else "term2"
+        fee = Fee.objects.filter(
+            student=student,
+            term=fallback_term,
+            year=year - 1,
+        ).first()
     if fee and fee.balance > 0:
         return fee.balance
     return Decimal("0")
@@ -841,6 +851,13 @@ class FeeViewSet(ModelViewSet):
                 prev_fee = Fee.objects.filter(
                     student=fee.student, term=prev[0], year=prev[1],
                 ).first()
+                if prev_fee is None and term in ("term2", "term3"):
+                    fallback_term = "term1" if term == "term2" else "term2"
+                    prev_fee = Fee.objects.filter(
+                        student=fee.student,
+                        term=fallback_term,
+                        year=year - 1,
+                    ).first()
                 if prev_fee is None:
                     unchanged += 1
                     continue
