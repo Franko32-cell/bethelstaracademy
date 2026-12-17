@@ -19,6 +19,8 @@ from api.views.grades import (
 from api.views.mock_scoring import mock_interp_bands
 from unittest.mock import patch
 from io import BytesIO
+from pypdf import PdfReader
+from reportlab.pdfgen import canvas
 
 
 class ResultsApiTests(TestCase):
@@ -256,6 +258,80 @@ class ResultsApiTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["Content-Type"], "application/pdf")
+
+    @patch("api.views.report_pdf_view.generate_student_report_pdf")
+    def test_class_report_pdf_merges_only_class_students_with_results(self, generate_pdf):
+        second_student = Student.objects.create(
+            user=get_user_model().objects.create_user(username="class-report-second"),
+            admission_number="AD002",
+            first_name="Alice",
+            last_name="Learner",
+            school_class=self.school_class,
+        )
+        no_results_student = Student.objects.create(
+            user=get_user_model().objects.create_user(username="class-report-empty"),
+            admission_number="AD003",
+            first_name="No",
+            last_name="Results",
+            school_class=self.school_class,
+        )
+        other_class = SchoolClass.objects.create(name="JSS 2", level="basic_7_9")
+        other_subject = Subject.objects.create(name="English", school_class=other_class)
+        other_class_student = Student.objects.create(
+            user=get_user_model().objects.create_user(username="class-report-other"),
+            admission_number="AD004",
+            first_name="Other",
+            last_name="Class",
+            school_class=other_class,
+        )
+        for student in (self.student, second_student, other_class_student):
+            Result.objects.create(
+                student=student,
+                subject=other_subject if student is other_class_student else self.subject,
+                school_class=student.school_class,
+                term="term3",
+                year=settings.CURRENT_YEAR,
+                exam=50,
+            )
+
+        def make_single_page_pdf(student_id, _term, _year):
+            buffer = BytesIO()
+            document = canvas.Canvas(buffer)
+            document.drawString(20, 20, str(student_id))
+            document.showPage()
+            document.save()
+            buffer.seek(0)
+            return buffer, len(buffer.getvalue()), f"report_{student_id}.pdf"
+
+        generate_pdf.side_effect = make_single_page_pdf
+        response = self.client.get(
+            f"/api/report/class/{self.school_class.id}/pdf/",
+            {"term": "term3", "year": settings.CURRENT_YEAR},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertIn("reports_JSS_1_term3", response["Content-Disposition"])
+        pdf = PdfReader(BytesIO(b"".join(response.streaming_content)))
+        self.assertEqual(len(pdf.pages), 2)
+        generated_student_ids = {
+            call.args[0] for call in generate_pdf.call_args_list
+        }
+        self.assertEqual(generated_student_ids, {self.student.id, second_student.id})
+        self.assertNotIn(no_results_student.id, generated_student_ids)
+        self.assertNotIn(other_class_student.id, generated_student_ids)
+
+    def test_class_report_pdf_requires_results_for_selected_term(self):
+        response = self.client.get(
+            f"/api/report/class/{self.school_class.id}/pdf/",
+            {"term": "term3", "year": settings.CURRENT_YEAR},
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(
+            response.data["error"],
+            "No results have been entered for this class and term.",
+        )
 
     def test_student_transcript_pdf_includes_all_recorded_terms(self):
         Result.objects.create(

@@ -45,6 +45,11 @@ from collections import Counter
 from io import BytesIO
 from urllib.parse import quote
 
+try:
+    from pypdf import PdfReader, PdfWriter
+except ImportError:  # Older installs
+    from PyPDF2 import PdfReader, PdfWriter
+
 import requests
 from PIL import Image as PilImage, ImageOps
 
@@ -1071,3 +1076,70 @@ def build_pdf(
     pdf_size = buffer.tell()
     buffer.seek(0)
     return buffer, pdf_size
+
+
+# ---------------------------------------------------------------------------
+# Whole-class PDF: one report per student, merged into a single file
+# ---------------------------------------------------------------------------
+
+class ClassReportPDFView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, class_id):
+        term = request.query_params.get("term")
+        if not term:
+            return Response({"error": "term is required"}, status=400)
+
+        raw_year = request.query_params.get("year")
+        if raw_year:
+            try:
+                year = int(raw_year)
+            except (TypeError, ValueError):
+                return Response({"error": "year must be a valid integer"}, status=400)
+        else:
+            year = getattr(settings, "CURRENT_YEAR", timezone.now().year)
+
+        students = list(
+            Student.objects.filter(school_class_id=class_id).select_related("school_class")
+        )
+        if not students:
+            return Response({"error": "No students found in this class."}, status=404)
+
+        with_results = set(
+            Result.objects
+            .filter(student__in=students, term=term, year=year)
+            .values_list("student_id", flat=True)
+        )
+        students = sorted(
+            (student for student in students if student.id in with_results),
+            key=lambda student: student.full_name.lower(),
+        )
+        if not students:
+            return Response(
+                {"error": "No results have been entered for this class and term."},
+                status=404,
+            )
+
+        writer = PdfWriter()
+        for student in students:
+            buffer, _size, _name = generate_student_report_pdf(student.id, term, year)
+            writer.append(PdfReader(buffer))
+
+        out = BytesIO()
+        writer.write(out)
+        data = out.getvalue()
+
+        class_name = (
+            students[0].school_class.name
+            if students[0].school_class
+            else f"class_{class_id}"
+        )
+        slug = re.sub(r"[^A-Za-z0-9_-]+", "_", class_name.strip()).strip("_") or f"class_{class_id}"
+        filename = f"reports_{slug}_{term}_{year}.pdf"
+
+        response = StreamingHttpResponse(iter([data]), content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'attachment; filename="{filename}"; filename*=UTF-8\'\'{quote(filename)}'
+        )
+        response["Content-Length"] = len(data)
+        return response

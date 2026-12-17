@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import API from "../services/api";
 import { FeeBillModal } from "./FeeBill";
+import { printAllBills } from "./feeBillPrint";
 import { FEE_ITEMS, emptyAssign as makeEmptyAssign, grossOf, invalidItem, itemsPayload, otherFeesOf } from "./feeItems";
 
 const TERMS = [
@@ -525,6 +526,14 @@ const Fees = () => {
     } catch (err) { setError(err.response?.data?.error || "Failed to carry forward arrears."); }
   };
 
+  const printAllClassBills = () => {
+    const records = summary?.records || [];
+    if (!records.length) return;
+    const termLabel = TERMS.find((t) => t.value === selectedTerm)?.label || selectedTerm;
+    const ok = printAllBills(records, SCHOOL_INFO, termLabel);
+    if (!ok) setError("Pop-up blocked. Please allow pop-ups for this site and try again.");
+  };
+
   const filteredRecords = (summary?.records || []).filter((fee) => {
     if (!statusFilter) return true;
     if (statusFilter === "paid")    return fee.balance <= 0;
@@ -650,7 +659,15 @@ const Fees = () => {
                     sub={`${summary.partial} partial · ${summary.unpaid} unpaid`} color="text-blue-600" bg="bg-blue-50" />
                 </div>
 
-                <div className="flex justify-end mb-3">
+                <div className="flex justify-end gap-2 mb-3">
+                  <Btn
+                    variant="primary"
+                    size="sm"
+                    onClick={printAllClassBills}
+                    disabled={!summary?.records?.length}
+                  >
+                    🖨️ Print All Bills ({summary?.records?.length || 0})
+                  </Btn>
                   <Btn variant="outline" size="sm" onClick={carryForwardArrears}>↻ Carry forward arrears from previous term</Btn>
                 </div>
 

@@ -282,6 +282,7 @@ const Reports = () => {
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [loading, setLoading] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadingAll, setDownloadingAll] = useState(false);
 
   const showSubjectPosition =
     Boolean(report?.show_position) ||
@@ -496,6 +497,38 @@ const Reports = () => {
     }
   };
 
+  const downloadClassPDF = async () => {
+    setDownloadingAll(true);
+    setPdfError("");
+    try {
+      const res = await API.get(
+        `/report/class/${selectedClass}/pdf/?term=${selectedTerm}&year=${Number(selectedYear)}`,
+        { responseType: "blob", timeout: 300000 }
+      );
+      const url = window.URL.createObjectURL(
+        new Blob([res.data], { type: "application/pdf" })
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute(
+        "download",
+        `reports_class_${selectedClass}_${selectedTerm}_${selectedYear}.pdf`
+      );
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setPdfError(
+        err.response?.status === 404
+          ? "No reports found for this class and term."
+          : "Failed to generate class reports. Please try again."
+      );
+    } finally {
+      setDownloadingAll(false);
+    }
+  };
+
   const resetFilters = () => {
     setSelectedClass("");
     setSelectedStudent("");
@@ -579,6 +612,7 @@ const Reports = () => {
 
         {/* Load error */}
         <ErrorBanner message={loadError} />
+        <ErrorBanner message={pdfError} />
 
         {/* ── Filters ─────────────────────────────────────────────────── */}
         <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex gap-3 flex-wrap items-end">
@@ -665,6 +699,25 @@ const Reports = () => {
             </select>
           </div>
 
+          {selectedClass && (
+            <div className="flex flex-col gap-1">
+              <button
+                onClick={downloadClassPDF}
+                disabled={downloadingAll}
+                className="flex items-center gap-2 bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm disabled:opacity-50 transition-colors"
+              >
+                {downloadingAll ? (
+                  <>
+                    <span className="animate-spin inline-block" aria-hidden="true">⟳</span>
+                    Generating all…
+                  </>
+                ) : (
+                  <>🖨️ Print All Reports</>
+                )}
+              </button>
+            </div>
+          )}
+
           {report && (
             <div className="ml-auto flex flex-col items-end gap-1">
               <button
@@ -688,7 +741,6 @@ const Reports = () => {
                 disabledReason={!students.find((student) => String(student.id) === String(selectedStudent))?.parent_phone ? "No phone number on file" : undefined}
                 className="mt-1"
               />
-              {pdfError && <p className="text-red-600 text-xs">{pdfError}</p>}
             </div>
           )}
         </div>
