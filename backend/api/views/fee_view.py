@@ -959,14 +959,17 @@ class FeeViewSet(ModelViewSet):
 
             old_discount = fee.discount
             old_balance = fee.balance
-            gross_total = fee.gross_total
+            remaining_discountable_base = max(
+                Decimal("0"),
+                fee.discountable_base - fee.discount,
+            )
             requested_discount = (
-                gross_total * percentage / Decimal("100")
+                fee.discountable_base * percentage / Decimal("100")
             ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            discount_amount = requested_discount
+            discount_amount = min(requested_discount, remaining_discountable_base)
             if discount_amount <= 0:
                 return Response(
-                    {"error": "The percentage is too small to produce a discount."},
+                    {"error": "This fee has no remaining discountable term fees."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 

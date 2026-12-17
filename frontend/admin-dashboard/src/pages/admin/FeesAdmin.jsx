@@ -212,9 +212,17 @@ const DiscountModal = ({ fee, onClose, onSubmit, busy, error }) => {
   const [reason, setReason] = useState("");
   if (!fee) return null;
 
-  const totalFees = Number(fee.amount) + Number(fee.book_user_fee) +
-    Number(fee.workbook_fee) + Number(fee.arrears);
-  const discount = Math.round(totalFees * Number(percentage || 0)) / 100;
+  const currentTermFees = Number(fee.amount) + Number(fee.pta_fee) +
+    Number(fee.first_aid_fee) + Number(fee.exams_fee) +
+    Number(fee.maintenance_fee) + Number(fee.toiletries_fee) +
+    Number(fee.report_fee) + Number(fee.graduation_fee) +
+    Number(fee.disp_fee) + Number(fee.computer_fee) +
+    Number(fee.book_user_fee) + Number(fee.workbook_fee);
+  const requestedDiscount = Math.round(currentTermFees * Number(percentage || 0)) / 100;
+  const discount = Math.min(
+    requestedDiscount,
+    Math.max(0, currentTermFees - Number(fee.discount || 0)),
+  );
   const credit = Math.max(0, discount - Number(fee.balance));
   const submit = (e) => {
     e.preventDefault();
@@ -229,8 +237,8 @@ const DiscountModal = ({ fee, onClose, onSubmit, busy, error }) => {
         </div>
         <p className="text-lg font-black text-slate-800 mb-1">Apply discount</p>
         <p className="text-sm text-slate-500 font-medium mb-5">
-          {fee.student_name} — total fees{" "}
-          <span className="font-bold text-slate-700">{ghs(totalFees)}</span>, outstanding balance{" "}
+          {fee.student_name} — Current term fees{" "}
+          <span className="font-bold text-slate-700">{ghs(currentTermFees)}</span>, outstanding balance{" "}
           <span className="font-bold text-slate-700">{ghs(fee.balance)}</span>
         </p>
 
@@ -253,7 +261,7 @@ const DiscountModal = ({ fee, onClose, onSubmit, busy, error }) => {
           placeholder="e.g. 10"
         />
         <p className="text-xs text-indigo-700 font-semibold mb-4">
-          Estimated discount: {ghs(discount)} of total fees
+          Estimated discount: {ghs(discount)} of current term fees
           {credit > 0 && ` · ${ghs(credit)} credit will be recorded for manual refund`}
         </p>
 

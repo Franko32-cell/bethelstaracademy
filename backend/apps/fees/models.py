@@ -96,12 +96,17 @@ class Fee(models.Model):
         return f"{self.student} - {self.term} {self.year}"
 
     @property
-    def gross_total(self):
-        """Everything charged, before any discount (items + legacy + arrears)."""
-        total = self.arrears
+    def discountable_base(self):
+        """Current term fees, excluding arrears."""
+        total = 0
         for key, _ in FEE_ITEMS + LEGACY_FEE_ITEMS:
             total += getattr(self, key)
         return total
+
+    @property
+    def gross_total(self):
+        """Everything charged, before any discount (items + legacy + arrears)."""
+        return self.discountable_base + self.arrears
 
     @property
     def total_amount(self):

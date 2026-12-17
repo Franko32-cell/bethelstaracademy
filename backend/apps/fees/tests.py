@@ -163,7 +163,7 @@ class FeeWhatsAppEndpointTests(TestCase):
 		self.assertTrue(original.is_void)
 		self.assertEqual(original.replaced_by_id, replacement_id)
 
-	def test_admin_discount_percentage_uses_total_fees_and_records_excess_credit(self):
+	def test_admin_discount_records_credit_when_discount_exceeds_balance(self):
 		self.user.role = "admin"
 		self.user.save(update_fields=["role"])
 		self.fee.paid = Decimal("480.00")
@@ -201,6 +201,42 @@ class FeeWhatsAppEndpointTests(TestCase):
 
 		self.fee.refresh_from_db()
 		self.assertEqual(self.fee.balance, Decimal("-30.00"))
+
+	def test_admin_discount_uses_term_fees_excluding_arrears(self):
+		self.user.role = "admin"
+		self.user.save(update_fields=["role"])
+		self.fee.pta_fee = Decimal("100.00")
+		self.fee.book_user_fee = Decimal("50.00")
+		self.fee.arrears = Decimal("400.00")
+		self.fee.save()
+
+		response = self.client.post(
+			f"/api/fees/{self.fee.id}/discount/",
+			{"percentage": "10", "reason": "Sibling discount"},
+		)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.data["discount"], "65.00")
+		self.assertEqual(response.data["arrears"], "400.00")
+		self.assertEqual(response.data["total_amount"], Decimal("985.00"))
+		self.assertEqual(response.data["balance"], "985.00")
+
+	def test_discount_cannot_exceed_discountable_base_across_requests(self):
+		self.user.role = "admin"
+		self.user.save(update_fields=["role"])
+		self.fee.arrears = Decimal("400.00")
+		self.fee.discount = Decimal("450.00")
+		self.fee.save()
+
+		response = self.client.post(
+			f"/api/fees/{self.fee.id}/discount/",
+			{"percentage": "20", "reason": "Sibling discount"},
+		)
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.data["discount"], "500.00")
+		self.assertEqual(response.data["arrears"], "400.00")
+		self.assertEqual(response.data["total_amount"], Decimal("400.00"))
 
 	def test_discount_rejects_non_admin_and_invalid_requests(self):
 		response = self.client.post(
